@@ -101,6 +101,15 @@ alias vim='nvim'
 alias c='clear'
 alias l='ls -la'
 
+# Pick one of package.json's "admin:" scripts with fzf (previewing its command) and run it with pnpm;
+# extra args are passed through
+admin() {
+  local picked
+  picked=$(jq -r '.scripts | to_entries[] | select(.key | startswith("admin:")) | "\(.key | ltrimstr("admin:"))\t\(.value)"' package.json |
+    fzf --delimiter='\t' --with-nth=1 --preview='echo {2}' --preview-window=down,3,wrap) || return
+  pnpm run "admin:${picked%%$'\t'*}" "$@"
+}
+
 # Shell integrations
 eval "$(fzf --zsh)"
 eval "$(zoxide init --cmd cd zsh)"
