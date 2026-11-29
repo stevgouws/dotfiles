@@ -37,6 +37,7 @@ require("hyper").setup({ isWorkMacBook = isWorkMacBook })
 require("windows").setup({ isWorkMacBook = isWorkMacBook })
 require("anki").setup({ meh = meh })
 require("tmux_vscode").setup({ meh = meh })
+require("todoist").setup({ meh = meh })
 
 if isWorkMacBook then
   local vault = os.getenv("HOME") .. "/obsidian-sync/VoxSmart"
