@@ -15,9 +15,10 @@ main() {
     --tui)
       local mode="${2:-}"
       [[ "$mode" == classic || "$mode" == fullscreen ]] || fail "$usage"
-      for_each_other_claude_pane switch_renderer "$mode"
+      save_tui_setting "$mode"
+      for_each_other_claude_pane restart_pane
       if [[ -n "${TMUX_PANE:-}" ]] && is_claude_pane "$TMUX_PANE"; then
-        echo "Run /tui $mode in this session too."
+        echo "Restart this session too to switch it to $mode."
       fi
       ;;
     *)
@@ -36,19 +37,26 @@ run from, so it's safe to run from inside a Claude session.
 Options:
   --restart          Restart each session and resume the same conversation,
                      e.g. to pick up a settings change.
-  --tui <mode>       Run /tui <mode> in each session, where <mode> is classic
-                     or fullscreen. Claude saves the choice in its settings and
-                     relaunches the session with the same conversation.
+  --tui <mode>       Switch every session to the classic or fullscreen renderer,
+                     as /tui <mode> would: saves the tui setting in
+                     ~/.claude/settings.json, then restarts each session as
+                     --restart does.
   -h, --help         Show this help.
 
-Only run it while the sessions are idle: it types into each session's prompt,
-so a session that's busy or has a half-typed prompt won't act on it.
+A session that's busy is restarted once it finishes, waiting up to an hour.
+Restarting types /exit into each session's prompt, so a session with a
+half-typed prompt doesn't exit and is reported as skipped.
 EOF
 }
 
 restart_pane() {
   local pane="$1"
-  tmux send-keys -t "$pane" /exit Enter
+  wait_until_idle "$pane" || return 0
+  # In the fullscreen renderer, Enter sent straight after the text doesn't submit it, so give
+  # Claude a moment to take in the text first.
+  tmux send-keys -t "$pane" /exit
+  sleep 0.5
+  tmux send-keys -t "$pane" Enter
 
   # Typing `claude -c` before Claude has fully exited gets it swallowed, so
   # wait for the shell to be back in charge of the pane (up to 10s).
@@ -67,7 +75,34 @@ restart_pane() {
     fi
     sleep 0.5
   done
-  echo "skipped $(pane_label "$pane"): Claude didn't exit, is it busy?" >&2
+  echo "skipped $(pane_label "$pane"): Claude didn't exit, is something typed in its prompt?" >&2
+}
+
+# Waits while Claude is working on something, checking every 5s for up to an hour. Fails if Claude
+# is still busy after that, or has been closed in the meantime.
+wait_until_idle() {
+  local pane="$1" waited=0
+  while is_busy "$pane"; do
+    ((waited == 0)) && echo "waiting for $(pane_label "$pane") to finish"
+    if ((waited >= 3600)); then
+      echo "skipped $(pane_label "$pane"): still busy after an hour" >&2
+      return 1
+    fi
+    sleep 5
+    ((waited += 5))
+    if ! is_claude_pane "$pane"; then
+      echo "skipped $(pane_label "$pane"): Claude was closed" >&2
+      return 1
+    fi
+  done
+}
+
+# While Claude works, its footer at the bottom of the pane ends in "esc to interrupt". Only the
+# last few lines are checked, since the same words can be anywhere in the conversation above.
+is_busy() {
+  tmux capture-pane -p -t "$1" |
+    awk 'NF { last[++n] = $0 } END { for (i = n - 2; i <= n; i++) if (i > 0) print last[i] }' |
+    grep -q 'esc to interrupt'
 }
 
 # Claude prints `claude --resume <id>` as it exits. -J joins lines the
@@ -79,10 +114,17 @@ exited_session_id() {
     awk '{ print $3 }'
 }
 
-switch_renderer() {
-  local pane="$1" mode="$2"
-  tmux send-keys -t "$pane" "/tui $mode" Enter
-  echo "switched $(pane_label "$pane") to $mode"
+# Claude's /tui command calls the classic renderer "default" when it saves it.
+save_tui_setting() {
+  local value="$1"
+  [[ "$value" == classic ]] && value=default
+
+  # Edits the file the settings symlink points to, because sed -i replaces a symlink with a copy.
+  local settings
+  settings=$(realpath "$HOME/.claude/settings.json")
+  grep -q '"tui":' "$settings" || fail "No \"tui\" setting in $settings to change."
+  sed -i '' -E "s/(\"tui\": *)\"[a-z]+\"/\1\"$value\"/" "$settings"
+  echo "saved \"tui\": \"$value\" in $settings"
 }
 
 # Runs `$1 <pane> <the rest of the arguments>` for every other tmux pane running Claude, all at
