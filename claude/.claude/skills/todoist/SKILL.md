@@ -70,4 +70,15 @@ Example of a ticket in review - in Waiting For, labelled `review`, and named by 
 > **Switch to the classic VSP from the settings menu, and add the VSP API client**
 > [UUI-2842](…) • [#1188](https://github.com/VoxSmartLtd/vs-fe-unified-ui-svc/pull/1188) • [Obsidian](obsidian://open?vault=VoxSmart&file=tickets%2FUUI-2842%20-%20Spike%20-%20POC%20of%20the%20two-login%20flow%20for%20the%20new%20VSP%20UI%20on%20sandbox2)
 
+### Separate PRs for part of a ticket
+
+Some PRs carry only part of a ticket's work, such as a prep PR split out ahead of the main one. These get their own task instead of being linked from the ticket's task:
+
+- **Name:** the PR title without its `type(TICKET):` prefix.
+- **Description:** the same links, with this PR in the PR slot.
+- **Project:** Deep Work while it's a draft, then Waiting For with the `review` label once it's ready for review.
+- Leave the ticket's own task and its Jira status alone. The ticket isn't in review just because a side PR is.
+
+If you can't tell whether a PR is the ticket's main PR or a separate one, ask.
+
 When comparing Jira with Todoist, the Nexus Jira project is `UUI`. Match tasks to tickets by the ticket key in the description, and check every project I can see, not only Deep Work.
