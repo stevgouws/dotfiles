@@ -33,9 +33,9 @@ description: Work with Todoist through the Todoist connector, which is signed in
 
 ## Reviews
 
-"Add for me to review" means a task for reviewing someone else's PR (or reading something they've asked for feedback on). It follows the defaults above (Deep Work, due today), and is also `p1` and at the top of Deep Work: add it, then `update-tasks` with `order: 0`.
+"Add for me to review" means a task for reviewing someone else's PR (or reading something they've asked for feedback on). It goes in the **Slack** project - `6j3mmHV2fXvvPphF` - not Deep Work, due today, `p1` and at the top of the project: add it, then `update-tasks` with `order: 0`.
 
-- **Name:** `_Review_: <PR title>`, with no link. Drop the conventional-commit prefix from the PR title (`fix(uui-3060): `) and capitalise the first word, e.g. `fix(uui-3060): show duplicate policy name error on create` becomes `Show duplicate policy name error on create`.
+- **Name:** `*Review*: <PR title>`, with no link. Drop the conventional-commit prefix from the PR title (`fix(uui-3060): `) and capitalise the first word, e.g. `fix(uui-3060): show duplicate policy name error on create` becomes `Show duplicate policy name error on create`.
 - **Description:** the same links as a [Jira ticket](#jira-tickets) task, with the Slack message asking for the review in place of Obsidian: Jira ticket, PR, then Slack, separated by ` • `. Take the ticket key from the PR title. Leave out a link that doesn't exist, e.g. Slack when the user only gave the PR.
 
   ```
@@ -44,7 +44,7 @@ description: Work with Todoist through the Todoist connector, which is signed in
 
 Example:
 
-> **_Review_: Show duplicate policy name error on create**
+> ***Review*: Show duplicate policy name error on create**
 > [UUI-3060](https://voxsmart.atlassian.net/browse/UUI-3060) • [#1191](https://github.com/VoxSmartLtd/vs-fe-unified-ui-svc/pull/1191) • [Slack](https://voxsmart.slack.com/archives/C0C8V12TUAC/p1796126280640269)
 
 ## Jira tickets
