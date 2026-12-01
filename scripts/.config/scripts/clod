@@ -2,7 +2,7 @@
 # Act on every Claude Code session running in tmux at once. See `clod --help`.
 set -euo pipefail
 
-usage="Usage: clod --restart | --tui fullscreen|default | --help"
+usage="Usage: clod --restart | --tui classic|fullscreen | --help"
 
 main() {
   case "${1:-}" in
@@ -14,7 +14,7 @@ main() {
       ;;
     --tui)
       local mode="${2:-}"
-      [[ "$mode" == fullscreen || "$mode" == default ]] || fail "$usage"
+      [[ "$mode" == classic || "$mode" == fullscreen ]] || fail "$usage"
       for_each_other_claude_pane switch_renderer "$mode"
       if [[ -n "${TMUX_PANE:-}" ]] && is_claude_pane "$TMUX_PANE"; then
         echo "Run /tui $mode in this session too."
@@ -36,8 +36,8 @@ run from, so it's safe to run from inside a Claude session.
 Options:
   --restart          Restart each session and resume the same conversation,
                      e.g. to pick up a settings change.
-  --tui <mode>       Run /tui <mode> in each session, where <mode> is fullscreen
-                     or default. Claude saves the choice in its settings and
+  --tui <mode>       Run /tui <mode> in each session, where <mode> is classic
+                     or fullscreen. Claude saves the choice in its settings and
                      relaunches the session with the same conversation.
   -h, --help         Show this help.
 
