@@ -31,6 +31,22 @@ description: Work with Todoist through the Todoist connector, which is signed in
 - Pass dates as a natural-language `dueString`, e.g. "today" or "next Monday".
 - After adding, reply in one line with the task name, the project and the due date.
 
+## Reviews
+
+"Add for me to review" means a task for reviewing someone else's PR (or reading something they've asked for feedback on). It follows the defaults above (Deep Work, due today), and is also `p1` and at the top of Deep Work: add it, then `update-tasks` with `order: 0`.
+
+- **Name:** `_Review_: <PR title>`, with no link. Drop the conventional-commit prefix from the PR title (`fix(uui-3060): `) and capitalise the first word, e.g. `fix(uui-3060): show duplicate policy name error on create` becomes `Show duplicate policy name error on create`.
+- **Description:** the same links as a [Jira ticket](#jira-tickets) task, with the Slack message asking for the review in place of Obsidian: Jira ticket, PR, then Slack, separated by ` • `. Take the ticket key from the PR title. Leave out a link that doesn't exist, e.g. Slack when the user only gave the PR.
+
+  ```
+  [UUI-3060](<jira url>) • [#<n>](<pr url>) • [Slack](<slack message url>)
+  ```
+
+Example:
+
+> **_Review_: Show duplicate policy name error on create**
+> [UUI-3060](https://voxsmart.atlassian.net/browse/UUI-3060) • [#1191](https://github.com/VoxSmartLtd/vs-fe-unified-ui-svc/pull/1191) • [Slack](https://voxsmart.slack.com/archives/C0C8V12TUAC/p1796126280640269)
+
 ## Jira tickets
 
 The user keeps one Todoist task for each Jira ticket that is In Progress or in review. Ready for Testing tickets sometimes keep their task and sometimes don't, so don't add or remove those unprompted.
@@ -39,10 +55,10 @@ The user keeps one Todoist task for each Jira ticket that is In Progress or in r
 
 - **Project:** Deep Work while the ticket is In Progress. Once it's in review, the task goes in **Waiting For** - `6hm34rf4Vc859xpm` - with the `review` label.
 - **Name:** the Jira summary, unless the user gives a name. Don't rename a task the user has already named, even if its name differs from the Jira summary.
-- **Description:** links to the Jira ticket, the Obsidian note and the PR, in that order, separated by ` • `. Leave out a link that doesn't exist yet, such as the PR before it's opened:
+- **Description:** links to the Jira ticket, the PR and the Obsidian note, in that order, so Obsidian is always last, separated by ` • `. The PR link's text is its number, e.g. `#1188`. Leave out a link that doesn't exist yet, such as the PR before it's opened:
 
   ```
-  [UUI-2842](<jira url>) • [Obsidian](<obsidian url>) • [PR](https://github.com/VoxSmartLtd/<repo>/pull/<n>)
+  [UUI-2842](<jira url>) • [#<n>](https://github.com/VoxSmartLtd/<repo>/pull/<n>) • [Obsidian](<obsidian url>)
   ```
 
 - **Jira URL:** `https://voxsmart.atlassian.net/browse/<KEY>`.
@@ -52,6 +68,6 @@ The user keeps one Todoist task for each Jira ticket that is In Progress or in r
 Example of a ticket in review - in Waiting For, labelled `review`, and named by the user:
 
 > **Switch to the classic VSP from the settings menu, and add the VSP API client**
-> [UUI-2842](…) • [Obsidian](obsidian://open?vault=VoxSmart&file=tickets%2FUUI-2842%20-%20Spike%20-%20POC%20of%20the%20two-login%20flow%20for%20the%20new%20VSP%20UI%20on%20sandbox2) • [PR](https://github.com/VoxSmartLtd/vs-fe-unified-ui-svc/pull/1188)
+> [UUI-2842](…) • [#1188](https://github.com/VoxSmartLtd/vs-fe-unified-ui-svc/pull/1188) • [Obsidian](obsidian://open?vault=VoxSmart&file=tickets%2FUUI-2842%20-%20Spike%20-%20POC%20of%20the%20two-login%20flow%20for%20the%20new%20VSP%20UI%20on%20sandbox2)
 
 When comparing Jira with Todoist, the Nexus Jira project is `UUI`. Match tasks to tickets by the ticket key in the description, and check every project I can see, not only Deep Work.
