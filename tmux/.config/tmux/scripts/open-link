@@ -11,8 +11,8 @@
 # split over two lines, often with the second half indented, is joined back up with the line above
 # or below.
 #
-# Folders open in Finder, HTML files in Chrome, images in Preview, and other files in VS Code at the
-# line number if given.
+# Folders open in Finder, HTML files in Chrome, images in Preview, videos in QuickTime Player, and
+# other files in VS Code at the line number if given.
 
 pane=$1
 url_pattern='[a-zA-Z][a-zA-Z0-9+.-]*://[^[:space:]<>"`]+'
@@ -66,6 +66,7 @@ open_path() {
   case $(printf '%s' "${path##*.}" | tr '[:upper:]' '[:lower:]') in
     html | htm) open -a "Google Chrome" "$path" ;;
     png | jpg | jpeg | gif | heic | webp | tiff | bmp) open -a Preview "$path" ;;
+    mp4 | mov | m4v) open -a "QuickTime Player" "$path" ;;
     # Silenced because tmux shows anything a `run-shell` command prints in the pane, and the `code`
     # CLI sometimes prints a hint about reading from stdin when it isn't run from a terminal.
     *) code -g "$path$line" >/dev/null 2>&1 ;;
