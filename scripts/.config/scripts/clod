@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# Act on every Claude Code session running in tmux at once. See `clod --help`.
+set -euo pipefail
+
+usage="Usage: clod --restart | --tui fullscreen|default | --help"
+
+main() {
+  case "${1:-}" in
+    -h | --help)
+      print_help
+      ;;
+    --restart)
+      for_each_other_claude_pane restart_pane
+      ;;
+    --tui)
+      local mode="${2:-}"
+      [[ "$mode" == fullscreen || "$mode" == default ]] || fail "$usage"
+      for_each_other_claude_pane switch_renderer "$mode"
+      if [[ -n "${TMUX_PANE:-}" ]] && is_claude_pane "$TMUX_PANE"; then
+        echo "Run /tui $mode in this session too."
+      fi
+      ;;
+    *)
+      fail "$usage"
+      ;;
+  esac
+}
+
+print_help() {
+  cat <<EOF
+$usage
+
+Act on every Claude Code session running in tmux at once. Skips the pane it's
+run from, so it's safe to run from inside a Claude session.
+
+Options:
+  --restart          Restart each session and resume the same conversation,
+                     e.g. to pick up a settings change.
+  --tui <mode>       Run /tui <mode> in each session, where <mode> is fullscreen
+                     or default. Claude saves the choice in its settings and
+                     relaunches the session with the same conversation.
+  -h, --help         Show this help.
+
+Only run it while the sessions are idle: it types into each session's prompt,
+so a session that's busy or has a half-typed prompt won't act on it.
+EOF
+}
+
+restart_pane() {
+  local pane="$1"
+  tmux send-keys -t "$pane" /exit Enter
+
+  # Typing `claude -c` before Claude has fully exited gets it swallowed, so
+  # wait for the shell to be back in charge of the pane (up to 10s).
+  for _ in {1..20}; do
+    if ! is_claude_pane "$pane"; then
+      local session_id
+      session_id=$(exited_session_id "$pane" || true)
+      if [[ -n "$session_id" ]]; then
+        tmux send-keys -t "$pane" "claude --resume $session_id" Enter
+        echo "restarted $(pane_label "$pane")"
+      else
+        tmux send-keys -t "$pane" 'claude -c' Enter
+        echo "restarted $(pane_label "$pane") with claude -c: no session ID found, check it's the right conversation" >&2
+      fi
+      return
+    fi
+    sleep 0.5
+  done
+  echo "skipped $(pane_label "$pane"): Claude didn't exit, is it busy?" >&2
+}
+
+# Claude prints `claude --resume <id>` as it exits. -J joins lines the
+# terminal wrapped, so the ID is found even in a narrow pane.
+exited_session_id() {
+  tmux capture-pane -p -J -t "$1" -S -50 |
+    grep -oE 'claude --resume [0-9a-f-]{36}' |
+    tail -n 1 |
+    awk '{ print $3 }'
+}
+
+switch_renderer() {
+  local pane="$1" mode="$2"
+  tmux send-keys -t "$pane" "/tui $mode" Enter
+  echo "switched $(pane_label "$pane") to $mode"
+}
+
+# Runs `$1 <pane> <the rest of the arguments>` for every other tmux pane running Claude, all at
+# once, and waits for them all to finish.
+for_each_other_claude_pane() {
+  local action="$1"
+  shift
+
+  local panes
+  panes=$(tmux list-panes -a -F '#{pane_id} #{pane_current_command}' |
+    awk -v me="${TMUX_PANE:-}" '$2 == "claude" && $1 != me { print $1 }')
+  if [[ -z "$panes" ]]; then
+    echo "No other Claude sessions running in tmux."
+    return
+  fi
+
+  local pane
+  for pane in $panes; do
+    "$action" "$pane" "$@" &
+  done
+  wait
+}
+
+is_claude_pane() {
+  [[ "$(tmux display-message -p -t "$1" '#{pane_current_command}')" == claude ]]
+}
+
+pane_label() {
+  tmux display-message -p -t "$1" '#{session_name}:#{window_index}.#{pane_index}'
+}
+
+fail() {
+  echo "$1" >&2
+  echo "Run clod --help for details." >&2
+  exit 1
+}
+
+main "$@"
