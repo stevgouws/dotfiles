@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Joins hard-wrapped lines back into paragraphs, e.g. text copied from a
+# Claude Code reply. Blank lines stay as paragraph breaks, and list items
+# ("- ", "* ", "1. ") start on their own line.
+
+awk '
+  { sub(/^[ \t]+/, ""); sub(/[ \t]+$/, "") }
+  /^$/ {
+    if (paragraph != "") { print paragraph; paragraph = "" }
+    print ""
+    next
+  }
+  /^([-*•]|[0-9]+[.)]) / {
+    if (paragraph != "") print paragraph
+    paragraph = $0
+    next
+  }
+  { paragraph = (paragraph == "") ? $0 : paragraph " " $0 }
+  END { if (paragraph != "") printf "%s", paragraph }
+'
