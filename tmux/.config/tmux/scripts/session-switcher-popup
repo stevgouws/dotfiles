@@ -1,0 +1,21 @@
+#!/usr/bin/env sh
+
+# Opens the session switcher in a popup on the given client, titled with the
+# current session's name in a blue label centred on the top border.
+#
+# tmux draws a popup title from the left corner, and its formats can't repeat a
+# character a calculated number of times, so the line that centres the label
+# is built here.
+
+client=$1
+width=35
+
+label=" $(tmux display-message -c "$client" -p '#S') "
+# The border's two corners take a column each.
+left=$(( (width - 2 - ${#label}) / 2 ))
+[ "$left" -gt 0 ] || left=0
+line=$(printf "%${left}s" "" | sed 's/ /─/g')
+
+tmux display-popup -c "$client" -E -w "$width" -h 45% \
+  -T "${line}#[bg=blue,fg=black,bold]${label}#[default]" \
+  "$HOME/.config/tmux/scripts/session-switcher"
