@@ -70,6 +70,7 @@ pnpm update -r          # moves every dependency to the newest version its range
 pnpm outdated -r        # what is left needs a range change
 ```
 
+- Take no release, transitive ones included, that is less than two weeks old, unless the user agrees to an exception (e.g. a security fix with no older patched release). `pnpm update` gives no warning about this, so after every update list the lockfile entries that weren't there before, with their publish dates (`pnpm view <pkg> time --json`), and put back the version from the default branch for each one that is too new. Do the same for every version an override resolves to; when the newest release in its range is too new, pin the override to the newest one that isn't.
 - `pnpm update` rewrites the formatting of every `package.json` it touches, expanding one-line arrays and objects. Use the repo's own update script if it has one that formats afterwards, otherwise run the formatter, and read the `package.json` diffs for changes that are only formatting.
 - Exact pins (no `^`) don't move with `pnpm update`. For each one, look for its reason as in step 1. With a reason, follow it. With none, bump it to the newest release in the same major version that is at least two weeks old (`pnpm view <pkg> time --json`), and keep it exact. Pins are often a supply-chain precaution, which the waiting time respects.
 - A package listed under `pnpm.patchedDependencies` is patched for one exact version. When it changes version, redo the patch with `pnpm patch <pkg>@<version>` and check the patched behaviour still works, or the patch no longer applies.
@@ -250,6 +251,25 @@ Copy in any untracked local config the repo needs to run (see [Repo-specific rul
 Check the exact syntax against the package manager's docs before writing an override in npm or Yarn; the table is a starting point.
 
 ## Repo-specific rules
+
+When the user asks how the dependencies are looking, check all four frontend repos, not only the current one:
+
+- `vs-fe-unified-ui-svc` (fe-ui) - `~/projects/fe-ui`
+- `vs-fe-utils-library` (fe-utils) - `~/projects/fe-utils-library`
+- `vs-fe-vx1-components-lib` (vx1) - `~/projects/vx1-component-library`
+- `vs-fe-speech-ui-svc` (speech-ui) - `~/projects/vcs-speech-ui`
+
+For each one: `pnpm audit`, its open Dependabot alerts and PRs, its open `fix/*-fix-vulnerabilities` PR, and its `[Vulnerabilities] Fix issues in <repo>` tickets in Jira (`project = UUI AND summary ~ "Vulnerabilities"`), which the Vanta triage bot opens most mornings. Do the work in a worktree under `~/projects/worktrees/<repo>/`, never by checking out a branch in the user's main checkouts. The ticket key, when there is one, goes in the branch name and PR title.
+
+### `vs-fe-speech-ui-svc` (`~/projects/vcs-speech-ui` and its worktrees)
+
+pnpm workspace with `app`, `shared`, `test-utils` and `user-guides`.
+
+- **Overrides** are global version selectors (`"glob@>=9 <14.0.6": "14.0.6"`) rather than scoped ones. Follow that style here.
+- **Local config.** There's no `appconfig.json` in the checkout, so `pnpm build` fails on copying `packages/app/public`. Run `pnpm local:init-app-config-and-dotenv-files` in the worktree first, as CI does.
+- **Checks:** `pnpm lint`, `pnpm -F @speechui/app typecheck`, `pnpm test` and `pnpm build`.
+- **Generated client.** `pnpm -F @speechui/app generate-api-client` reads the live dev spec, so the output can differ from the committed `src/api/speech` in the spec version alone. Compare everything else, then revert the files.
+- **`react-router-dom` 7** is only installed as an optional peer of `@datadog/browser-rum-react`, and a re-resolved lockfile drops it. The app imports Datadog's `react-router-v8` entry, so it isn't needed.
 
 ### `vs-fe-unified-ui-svc` (`~/projects/fe-ui` and its worktrees)
 

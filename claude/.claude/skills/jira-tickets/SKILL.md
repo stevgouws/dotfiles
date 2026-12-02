@@ -44,6 +44,8 @@ Write titles and descriptions in my voice using the `jira-ticket-voice` skill ([
 
 Only when the user asks. Get the transition id with `executeRead` `listJiraIssueTransitions`, then `transitionJiraIssue`. The Done transition needs the CPTO fields, or Jira rejects it with "Please, fill the CPTO required fields". If the ticket doesn't have them yet, pass them in the transition's `fields`, copying the values from a sibling ticket that's already Done (for UUI-2582 tickets: `customfield_11715` "CPTO: Planned?" `{"id": "11029"}` (YES) and `customfield_11714` "CPTO: Work Type" `{"id": "11021"}` (New Product Development)), and tell the user what was set.
 
+For the `[Vulnerabilities] Fix issues in <repo>` tickets the Vanta triage bot opens, use "CPTO: Planned?" YES (`{"id": "11029"}`) and "CPTO: Work Type" Tech Debt / Security (`{"id": "11022"}`). Their siblings are often set to Planned NO, but the user wants YES.
+
 ## After creating
 
 - Report each new ticket with its key and full URL written out in plain text, e.g. `SRC-2507: https://voxsmart.atlassian.net/browse/SRC-2507`, and what was set (assignee, status, sprint). A markdown link like `[SRC-2507](…)` hides the URL in the terminal.
