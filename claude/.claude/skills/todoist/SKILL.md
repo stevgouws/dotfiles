@@ -81,6 +81,20 @@ Some PRs carry only part of a ticket's work, such as a prep PR split out ahead o
 
 If you can't tell whether a PR is the ticket's main PR or a separate one, ask.
 
+### Stacked PRs
+
+A stacked PR merges into another PR's branch instead of `main`. You can tell from its base branch: `gh pr view <n> --json baseRefName`. Its task shows which PR it's waiting on:
+
+- **Description:** an arrow after its PR link pointing to the PR it merges into, e.g. `[#1201](<pr url>) → [#1199](<pr url>)`.
+- **Label:** `stacked`, alongside its other labels.
+
+Once the PR underneath merges, GitHub points the stacked PR at `main` instead. Remove the arrow, the PR it pointed to and the `stacked` label then. If it now merges into a different PR, point the arrow at that one and keep the label.
+
+Example - UUI-2595's task, labelled `review` and `stacked`:
+
+> **Keyword search inside communication content**
+> [UUI-2595](…) • [#1201](…) → [#1199](…) • [Obsidian](…)
+
 ### Subtasks for later
 
 These labels mean the task's subtasks are work for after an event, not before it:
