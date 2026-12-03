@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Sync Jira → Obsidian and Todoist
 
-Jira is the source of truth. Apply **status** changes without asking. Collect every other difference and ask about it at the end. Don't write anything to Jira.
+Jira is the source of truth. Apply **status** changes without asking. Collect every other difference and ask about it at the end. Don't write anything to Jira unless the user agrees to a change suggested in step 3.
 
 The epic widget (`hammerspoon/.config/hammerspoon/widgets/epic.lua`) redraws itself whenever a note in the vault changes, so it needs no step of its own.
 
@@ -33,7 +33,7 @@ Once you have the Jira keys, fetch any key that has a note or a Todoist task but
 
 | Jira status | Todoist |
 |---|---|
-| In Progress | Task in Deep Work, due today. Log one if it's missing. If it's in Waiting For, move it back to Deep Work and remove the `review` label. |
+| In Progress | Task in Deep Work, due today. Log one if it's missing. If it's in Waiting For with the `review` label, leave it there and ask instead (see step 3). |
 | Ready for review (or another review status) | Task in Waiting For with the `review` label. Log one there if it's missing. |
 | Ready for Testing | Leave as is. |
 | Done | Complete the task. |
@@ -49,6 +49,7 @@ Don't change these. List them and ask:
 - An In Progress or in-review ticket assigned to the user has no note. The user only creates a note once a ticket goes In Progress, so don't flag tickets in other statuses that have no note. When the user agrees to a new note, create it following [[ticket-notes]], with `status`, `assignee` and `points` in the frontmatter, and add the Obsidian link to the ticket's Todoist task.
 - A ticket has left its epic, or a ticket is on an epic and has no note.
 - A Todoist task's ticket is no longer assigned to the user.
+- An In Progress ticket whose task is in Waiting For with the `review` label. The user often moves the task before the ticket, so Jira is probably behind. Suggest moving the ticket to Ready for review in Jira, and do it if the user agrees.
 - A ticket in a status not covered by the table above.
 
 ## 4. Report

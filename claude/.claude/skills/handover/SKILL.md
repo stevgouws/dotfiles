@@ -26,6 +26,8 @@ The user dispatches work from this session. Another Claude, started in window 3 
 
 ## 2. Write the brief
 
+If the ticket belongs to an epic and there's a session running for that epic (look for it with `ListAgents`, e.g. `fe-ui-vsp-epic`), ask that session first whether there's wider context the new session should have: decisions made elsewhere in the epic, related tickets in flight, or work that overlaps. Wait for its answer and put what's relevant into the brief.
+
 Write it to a new file in your scratchpad directory. The other Claude knows only what's in this file and the repo, so make it self-contained:
 
 - **Goal:** what to change and why, in a few sentences.

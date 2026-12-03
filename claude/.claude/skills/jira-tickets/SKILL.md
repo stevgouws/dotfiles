@@ -40,6 +40,12 @@ Write titles and descriptions in my voice using the `jira-ticket-voice` skill ([
 - Story points are `customfield_10004`. A value of `0` means the ticket hasn't been pointed yet.
 - To find an epic's tickets, search with `parent = <EPIC KEY>`. Tickets can keep the epic's label after they're moved off it, so the label isn't reliable.
 
+## Moving a ticket between statuses
+
+Which transitions are available, and their ids, depend on the ticket's current status, so always list them first with `executeRead` `listJiraIssueTransitions`, then pass the id as a string: `transitionJiraIssue` with `transitionId: "111"`.
+
+In the Nexus team's `UUI` workflow, a ticket in Ready for review can't go straight to Ready for Testing. Move it to In Review first, then list the transitions again and move it to Ready for Testing (UUI-2592, 2026-12-01). A merged PR's tickets go to Ready for Testing.
+
 ## Moving a ticket to Done
 
 Only when the user asks. Get the transition id with `executeRead` `listJiraIssueTransitions`, then `transitionJiraIssue`. The Done transition needs the CPTO fields, or Jira rejects it with "Please, fill the CPTO required fields". If the ticket doesn't have them yet, pass them in the transition's `fields`, copying the values from a sibling ticket that's already Done (for UUI-2582 tickets: `customfield_11715` "CPTO: Planned?" `{"id": "11029"}` (YES) and `customfield_11714` "CPTO: Work Type" `{"id": "11021"}` (New Product Development)), and tell the user what was set.

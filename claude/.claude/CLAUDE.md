@@ -81,6 +81,16 @@ Write comments for the next reader of the code, not for the person who asked for
 
 - Declare components with `function Name() {}`, not `const Name = () => {}`, unless the project's own instructions say to use arrow functions. A code example that happens to use an arrow function doesn't count.
 - When a file has several components, order them from the outside in: the outermost wrapper (usually the exported component) at the top, then each component it renders, with more detail further down. A reader can then go top to bottom from the overview into the detail.
+- Don't add a docblock to a component just to say what it renders or does. The name, props and JSX already show that. Only add one when something isn't obvious from them, e.g. why it's built a certain way or a behaviour that depends on a setting.
+
+## Tests
+
+- Query by the exact accessible name as a string, e.g. `getByRole("button", { name: "Comm. Date (UTC), sorted descending" })`, not a regex like `/^Comm\. Date \(UTC\).*sorted descending/`. Check what the component actually sets as the name, e.g. its `aria-label`, before reaching for a regex. A regex often hides that it matches a different element than you think.
+
+## Control flow
+
+- Handle the unwanted cases first with early returns, and put the happy path at the bottom of the function: `if (result !== "signedIn") return;` then `reloadQueries();`, not `if (result === "signedIn") reloadQueries();`. Leave existing code as it is unless you're restructuring that branch anyway.
+- Use an expression (a ternary, or `&&` and `||`) only for a short choice that reads in one go. When it branches more than once, needs a comment partway through, or spans several lines of JSX or config, write it with `if` and early returns instead: a function body for a condition, a small getter function for a route list (`getLoginRoutes(featureFlags)`), or a small component for JSX. For example, `isShownInSidebar` returns `false` when the VCS permissions fail, then `true` when there's no VSP session, then the VSP check, rather than one `&&`/`||` chain with a comment in the middle.
 
 ## File layout
 
