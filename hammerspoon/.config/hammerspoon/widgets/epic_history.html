@@ -106,7 +106,8 @@ function headline() {
 /**
  * Points that reached Ready for Testing or further today, against two targets: a day's worth, which
  * keeps the epic as far ahead or short as it was, and the pace that would finish the must-haves by
- * the due date if they were spread evenly from today. Needs yesterday's total complete to compare with.
+ * the due date if they were spread evenly from today, around each day's share of BAU. Needs
+ * yesterday's total complete to compare with.
  */
 function doneToday() {
 	const before = previous?.pointsComplete;
@@ -114,7 +115,9 @@ function doneToday() {
 	// A finished ticket leaving the epic lowers the total, which isn't negative progress.
 	const done = Math.max(0, latest.pointsComplete - before);
 	// The points left as they were this morning, so the pace doesn't drop as today's tickets get done.
-	const onTimePace = HISTORY.workingDaysLeft ? (HISTORY.mustPointsLeft + done) / HISTORY.workingDaysLeft : null;
+	const epicDaysLeft = HISTORY.workingDaysLeft * (HISTORY.capacityPerDay ?? 1);
+	// Rounded up, so hitting the pace shown every day is always enough.
+	const onTimePace = epicDaysLeft > 0 ? roundUp1((HISTORY.mustPointsLeft + done) / epicDaysLeft) : null;
 	return `<div class="rows">${progressRow("Day's worth", done, HISTORY.pointsPerDay)}${progressRow("To hit due", done, onTimePace)}</div>`;
 }
 
@@ -213,6 +216,11 @@ function chart(H) {
 /** Rounds to one decimal place like the epic widget; toFixed(2) first stops float noise (2.9500000001) rounding up. */
 function r1(n) {
 	return Math.round(Number(n.toFixed(2)) * 10) / 10;
+}
+
+/** Rounds up to one decimal place, ignoring floating-point noise so 3.3000001 stays 3.3. */
+function roundUp1(n) {
+	return Math.ceil(Number((n * 10).toFixed(6))) / 10;
 }
 
 /** A number with its sign, e.g. "+1.5" or "-2.9". */

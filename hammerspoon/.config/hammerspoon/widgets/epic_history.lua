@@ -58,6 +58,7 @@ function render()
     pointsPerDay = snapshot and snapshot.pointsPerDay,
     mustPointsLeft = snapshot and snapshot.mustPointsLeft,
     workingDaysLeft = snapshot and snapshot.workingDaysLeft,
+    capacityPerDay = snapshot and snapshot.capacityPerDay,
     maxRows = MAX_ROWS,
   }))
 end

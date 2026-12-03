@@ -210,6 +210,7 @@ function snapshot() {
 		mustPointsLeft: sum(must, "points"),
 		// Including today, unlike daysUntilDue.
 		workingDaysLeft: daysUntilDue + (isWorkingDay(today) ? 1 : 0),
+		capacityPerDay,
 		workingDay: isWorkingDay(today),
 		catchUp: catchUp(),
 	};
