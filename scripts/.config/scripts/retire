@@ -15,7 +15,7 @@ fi
 
 git worktree remove "$dir"
 
-osascript - "$dir" <<'APPLESCRIPT'
+osascript - "$dir" <<'APPLESCRIPT' || true
 on run argv
 	set targetTitle to item 1 of argv
 
