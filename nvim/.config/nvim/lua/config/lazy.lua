@@ -27,5 +27,6 @@ require("lazy").setup({
   -- colorscheme that will be used when installing plugins.
   install = { colorscheme = { "habamax" } },
   -- automatically check for plugin updates
-  checker = { enabled = true },
+  -- In VS Code the update list would pop open the Output panel in every new window.
+  checker = { enabled = true, notify = not vim.g.vscode },
 })
