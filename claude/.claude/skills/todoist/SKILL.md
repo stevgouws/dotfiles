@@ -81,4 +81,23 @@ Some PRs carry only part of a ticket's work, such as a prep PR split out ahead o
 
 If you can't tell whether a PR is the ticket's main PR or a separate one, ask.
 
+### Subtasks for later
+
+These labels mean the task's subtasks are work for after an event, not before it:
+
+| Label | Subtasks are due once |
+|---|---|
+| `subtasks-on-merge` | the PR in the description has merged |
+| `subtasks-on-deploy` | the change is deployed |
+| `subtasks-after-qa` | QA has finished testing the ticket |
+
+For example, `subtasks-on-merge` on a ticket's task means its subtasks are checks to do once the PR has merged, such as testing sign-in on the deployed environment. Treat any other `subtasks-on-<event>` or `subtasks-after-<event>` label the same way.
+
+- Until the event happens, the subtasks aren't outstanding work. Don't count them as blocking the review, or nudge the user about them.
+- Once it happens, the subtasks are the remaining work, so the task goes back to Deep Work, due today, without the `review` label. The ticket isn't finished just because the PR merged or the Jira ticket moved on, so don't complete or remove the task while any subtask is still open, even when a Jira comparison would otherwise say it should go, e.g. the ticket is now Ready for Testing.
+- When you notice the event has happened, e.g. the PR in the description is merged, move the task and tell the user the subtasks are now due, listing them. If you can't tell whether a deploy or QA has happened, ask rather than guess.
+- Leave the `subtasks-*` label alone. The user decides when it comes off.
+
+Example - UUI-3034's task, in Waiting For with `review` and `subtasks-on-merge`, and six subtasks like "Check SSO for a user who also has 2FA" to do once #1199 is merged.
+
 When comparing Jira with Todoist, the Nexus Jira project is `UUI`. Match tasks to tickets by the ticket key in the description, and check every project I can see, not only Deep Work.
