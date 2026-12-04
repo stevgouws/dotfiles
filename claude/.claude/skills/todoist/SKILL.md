@@ -110,9 +110,9 @@ For example, `subtasks-on-merge` on a ticket's task means its subtasks are check
 
 - Until the event happens, the subtasks aren't outstanding work. Don't count them as blocking the review, or nudge the user about them.
 - Once it happens, the subtasks are the remaining work, so the task goes back to Deep Work, due today, without the `review` label. The ticket isn't finished just because the PR merged or the Jira ticket moved on, so don't complete or remove the task while any subtask is still open, even when a Jira comparison would otherwise say it should go, e.g. the ticket is now Ready for Testing.
-- When the subtasks are checks to run, rename the task `*Test*: <what's being tested>`, the same way as `*Review*:` tasks, e.g. `*Test*: Sign in to VSP from the new VSP UI`. Drop any ticket-type prefix like `FE: ` and any status note like `` `waiting for env` `` from the old name.
+- When the subtasks are checks to run, rename the task `*Test*: <what's being tested>`, the same way as `*Review*:` tasks, e.g. `*Test*: Sign in to VSP from the new VSP UI`. Drop any ticket-type prefix like `FE: ` and any status note like `` `waiting for env` `` from the old name, and take off the `subtasks-*` label, since its event has happened.
 - When you notice the event has happened, e.g. the PR in the description is merged, move the task and tell the user the subtasks are now due, listing them. If you can't tell whether a deploy or QA has happened, ask rather than guess.
-- Leave the `subtasks-*` label alone. The user decides when it comes off.
+- Otherwise leave the `subtasks-*` label alone. The user decides when it comes off.
 
 Example - UUI-3034's task, in Waiting For with `review` and `subtasks-on-merge`, and six subtasks like "Check SSO for a user who also has 2FA" to do once #1199 is merged.
 
