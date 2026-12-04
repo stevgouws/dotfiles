@@ -5,8 +5,9 @@
 --- widgets/epic.html.
 ---
 --- With `historyFile` set, it also keeps one line per working day with how many days and points ahead
---- or short the epic is, and how many points are complete so far, which widgets/epic_history.lua
---- charts. Each redraw overwrites today's line, so the last one of the day is the end-of-day figure.
+--- or short the epic is, how many points are complete so far, and how many days late the must-haves
+--- finish, which widgets/epic_history.lua charts. Each redraw overwrites today's line, so the last
+--- one of the day is the end-of-day figure.
 local M = {}
 
 -- Declared up front so the helpers further down stay local to this file but can still be called from setup.
@@ -168,12 +169,13 @@ function saveSnapshot(snapshot)
     if line:match("^%d") and line:sub(1, 10) ~= snapshot.date then table.insert(days, line) end
   end
   local pointsAhead = snapshot.pointsAhead and string.format("%.2f", snapshot.pointsAhead) or ""
-  table.insert(days, string.format("%s,%.2f,%s,%d", snapshot.date, snapshot.daysAhead, pointsAhead, snapshot.pointsComplete))
+  table.insert(days, string.format("%s,%.2f,%s,%d,%d", snapshot.date, snapshot.daysAhead, pointsAhead,
+    snapshot.pointsComplete, snapshot.daysLate))
   -- ISO dates sort by date as plain text.
   table.sort(days)
 
   local file = assert(io.open(path, "w"))
-  file:write("date,days_ahead,points_ahead,points_complete\n" .. table.concat(days, "\n") .. "\n")
+  file:write("date,days_ahead,points_ahead,points_complete,days_late\n" .. table.concat(days, "\n") .. "\n")
   file:close()
 end
 

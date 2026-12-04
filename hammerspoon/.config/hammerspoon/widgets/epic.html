@@ -140,10 +140,15 @@ function progressRing(fraction) {
 
 /** How many working days before or after the due date work finishing on `finishDay` is done. */
 function versusDue(finishDay) {
-	const late = Math.ceil(finishDay) - daysUntilDue;
+	const late = daysLate(finishDay);
 	if (late === 0) return "On the due date";
 	const days = `${Math.abs(late)} day${Math.abs(late) === 1 ? "" : "s"}`;
 	return late > 0 ? `${days} late` : `${days} early`;
+}
+
+/** Working days after the due date that work finishing on `finishDay` is done; below zero when it's early. */
+function daysLate(finishDay) {
+	return Math.ceil(finishDay) - daysUntilDue;
 }
 
 /**
@@ -205,6 +210,7 @@ function snapshot() {
 	return {
 		date: EPIC.today,
 		daysAhead: spare,
+		daysLate: daysLate(mustFinish),
 		pointsAhead,
 		pointsComplete,
 		pointsPerDay,

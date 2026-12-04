@@ -1,9 +1,10 @@
---- A desktop widget, on the right half of the MacBook's own screen beside the epic widget, charting how many days ahead or short the epic was
---- at the end of each working day, to show whether it's catching up or falling further behind, how
---- many points are done today against a day's worth and the pace to hit the due date, and when it's
---- short, which tickets to get to Ready for Testing today to catch up. It reads the history file that
---- widgets/epic.lua writes, and redraws whenever that file or the epic widget's figures change. The
---- card itself is widgets/epic_history.html.
+--- A desktop widget, on the right half of the MacBook's own screen beside the epic widget, charting
+--- how many days late the epic's must-haves would finish as of the end of each working day, to show
+--- whether it's catching up or falling further behind, how many points are done today against a
+--- day's worth and the pace to hit the due date, and when it's short, which tickets to get to Ready
+--- for Testing today to catch up. It reads the history file that widgets/epic.lua writes, and
+--- redraws whenever that file or the epic widget's figures change. The card itself is
+--- widgets/epic_history.html.
 local M = {}
 
 local epic = require("widgets.epic")
@@ -58,7 +59,8 @@ function render()
     pointsPerDay = snapshot and snapshot.pointsPerDay,
     mustPointsLeft = snapshot and snapshot.mustPointsLeft,
     workingDaysLeft = snapshot and snapshot.workingDaysLeft,
-    capacityPerDay = snapshot and snapshot.capacityPerDay,
+    -- Not just on working days, as the chart needs it for days recorded before days_late was.
+    capacityPerDay = epic.latestSnapshot and epic.latestSnapshot.capacityPerDay,
     maxRows = MAX_ROWS,
   }))
 end
@@ -70,19 +72,20 @@ function todaysSnapshot()
   if snapshot and snapshot.workingDay and snapshot.date == os.date("%Y-%m-%d") then return snapshot end
 end
 
---- The history file's `date,days_ahead,points_ahead,points_complete` lines, oldest first. Days
---- recorded before those columns were added don't have them.
+--- The history file's `date,days_ahead,points_ahead,points_complete,days_late` lines, oldest first.
+--- Days recorded before those columns were added don't have them.
 function readHistory()
   local days = {}
   for line in epic.readFile(M.options.historyFile):gmatch("[^\n]+") do
-    local date, daysAhead, pointsAhead, pointsComplete =
-      line:match("^(%d%d%d%d%-%d%d%-%d%d),([-%d.]+),?([-%d.]*),?([-%d.]*)")
+    local date, daysAhead, pointsAhead, pointsComplete, daysLate =
+      line:match("^(%d%d%d%d%-%d%d%-%d%d),([-%d.]+),?([-%d.]*),?([-%d.]*),?([-%d.]*)")
     if date then
       table.insert(days, {
         date = date,
         daysAhead = tonumber(daysAhead),
         pointsAhead = tonumber(pointsAhead),
         pointsComplete = tonumber(pointsComplete),
+        daysLate = tonumber(daysLate),
       })
     end
   end
