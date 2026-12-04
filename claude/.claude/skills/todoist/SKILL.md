@@ -22,6 +22,7 @@ description: Work with Todoist through the Todoist connector, which is signed in
 ## Dates
 
 - A due date of today means "I'm working on this now". So a new task is due `today` unless the user says otherwise.
+- The same goes for a subtask broken out into its own task: subtasks usually have no due date, so set `dueString: "today"` when moving it out, or it won't show in Today. Whenever a task ends up with no due date after a change, give it today unless the user said otherwise.
 - Real deadlines go in `deadlineDate`, not the due date.
 
 ## Adding tasks
