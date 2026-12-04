@@ -70,6 +70,7 @@ const done = EPIC.tickets.filter((t) => COMPLETE.has(t.status) && !t.stretch);
 const STAGES = {
 	"Ready for review": { rank: 0, name: "In review" },
 	"Waiting for review": { rank: 0, name: "In review" },
+	"In Review": { rank: 0, name: "In review" },
 	"In Progress": { rank: 1, name: "In progress" },
 };
 
@@ -121,8 +122,8 @@ function summary() {
 	return `<div style="display:flex;align-items:center;gap:24px">
 		${progressRing(pointsDone / pointsAll)}
 		<div>
-			<div class="big" style="color:${colour(spare)}">${verdict(spare)} <span class="finish">· done ${fmt(finish)}</span></div>
-			<div class="sub">${versusDue()} · ${inPoints(spare)}</div>
+			<div class="big" style="color:${colour(spare)}">${versusDue(mustFinish)} <span class="finish">· done ${fmt(finish)}</span></div>
+			<div class="sub">${workGap(spare)}</div>
 			<div class="sub">${pointsDone}/${pointsAll} pts done · ${daysUntilDue} working days left</div>
 		</div>
 	</div>`;
@@ -137,11 +138,11 @@ function progressRing(fraction) {
 		<text x="55" y="62" text-anchor="middle" fill="var(--text)" font-size="22" font-weight="700">${Math.round(fraction * 100)}%</text>`);
 }
 
-/** How many working days the must-haves finish before or after the due date. */
-function versusDue() {
-	const late = Math.ceil(mustFinish) - daysUntilDue;
-	if (late === 0) return "on the due date";
-	const days = `${Math.abs(late)} working day${Math.abs(late) === 1 ? "" : "s"}`;
+/** How many working days before or after the due date work finishing on `finishDay` is done. */
+function versusDue(finishDay) {
+	const late = Math.ceil(finishDay) - daysUntilDue;
+	if (late === 0) return "On the due date";
+	const days = `${Math.abs(late)} day${Math.abs(late) === 1 ? "" : "s"}`;
 	return late > 0 ? `${days} late` : `${days} early`;
 }
 
@@ -189,7 +190,7 @@ function burndown(H) {
 
 function stretchSummary() {
 	return `<div class="stretch row"><span class="sub">With stretch goals</span>
-		<span class="pill" style="color:${colour(stretchSpare)}">${verdict(stretchSpare)} · done ${fmt(dateOfWorkingDay(stretchFinish))}</span></div>`;
+		<span class="pill" style="color:${colour(stretchSpare)}">${versusDue(stretchFinish)} · done ${fmt(dateOfWorkingDay(stretchFinish))}</span></div>`;
 }
 
 /**
@@ -288,16 +289,16 @@ function r1(n) {
 	return Math.round(Number(n.toFixed(2)) * 10) / 10;
 }
 
-function verdict(spareDays) {
-	const rounded = r1(spareDays);
-	if (rounded === 0) return "On target";
-	return rounded > 0 ? `${rounded}d ahead` : `${-rounded}d short`;
-}
-
-/** Spare or missing days as points, at the average days per point of the must-haves left. */
-function inPoints(spareDays) {
-	if (r1(spareDays) === 0 || !daysPerPoint) return "on target";
-	return spareDays > 0 ? `${Math.floor(spareDays / daysPerPoint)} pts spare` : `${Math.ceil(-spareDays / daysPerPoint)} pts over`;
+/**
+ * Work there's room for, or work to cut, to finish the must-haves by the due date. Points are at
+ * the average days per point of the must-haves left.
+ */
+function workGap(spareDays) {
+	const days = r1(Math.abs(spareDays));
+	if (days === 0) return "no work to spare or cut";
+	if (!daysPerPoint) return spareDays > 0 ? `${days}d of work spare` : `cut ${days}d of work to hit due`;
+	if (spareDays > 0) return `room for ${days}d (${Math.floor(spareDays / daysPerPoint)} pts) more work`;
+	return `cut ${days}d (${Math.ceil(-spareDays / daysPerPoint)} pts) of work to hit due`;
 }
 
 /** Green from half a day ahead, amber down to two days short, red past that. */
