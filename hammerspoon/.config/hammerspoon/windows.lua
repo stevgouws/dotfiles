@@ -28,6 +28,24 @@ end
 local nextDisplay = withFocusedWindow(function(win) moveToDisplay(win, win:screen():next()) end)
 local previousDisplay = withFocusedWindow(function(win) moveToDisplay(win, win:screen():previous()) end)
 
+--- Puts the two frontmost windows on the focused screen side by side, with the right one a bit
+--- wider. Whichever is further left now stays on the left.
+function M.splitFrontTwo()
+  local screen = hs.screen.mainScreen()
+  local frontTwo = {}
+  for _, win in ipairs(hs.window.orderedWindows()) do
+    if win:isStandard() and win:screen() == screen then table.insert(frontTwo, win) end
+    if #frontTwo == 2 then break end
+  end
+  if #frontTwo < 2 then return end
+
+  local left, right = frontTwo[1], frontTwo[2]
+  if right:frame().x < left:frame().x then left, right = right, left end
+  local leftWidth = 860 / 1920
+  left:moveToUnit({ 0, 0, leftWidth, 1 })
+  right:moveToUnit({ leftWidth, 0, 1 - leftWidth, 1 })
+end
+
 function M.setup(opts)
   hs.hotkey.bind({ "ctrl" }, "left", leftHalf)
   hs.hotkey.bind({ "ctrl" }, "right", rightHalf)

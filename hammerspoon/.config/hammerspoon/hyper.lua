@@ -1,5 +1,6 @@
 local alacritty = require("alacritty")
 local clipboard = require("clipboard")
+local windows = require("windows")
 
 local M = {}
 
@@ -30,6 +31,7 @@ local bindings = {
 
   -- Other
   f = function() hs.open(HOME .. "/Downloads") end,
+  j = windows.splitFrontTwo,
   l = function() hs.caffeinate.systemSleep() end,
   v = clipboard.pasteUnstyled,
   tab = clipboard.pastePrevious,
