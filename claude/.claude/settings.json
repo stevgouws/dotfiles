@@ -59,7 +59,7 @@
   },
   "outputStyle": "Concise",
   "effortLevel": "medium",
-  "tui": "fullscreen",
+  "tui": "default",
   "voice": {
     "enabled": true,
     "mode": "tap"
