@@ -53,6 +53,10 @@ cd ~/projects/<repo> && gwa <name> --detach --task-file <brief path> && tmux sel
 - `gwa` moves the brief into the worktree's git folder as `handover.md`. `start-claude-with-handover-support` in window 3 sends it as the first prompt and deletes it, so Claude doesn't get it again on a restart.
 - If `gwa` fails before the worktree is created, the brief is still in the scratchpad, so fix the problem and rerun.
 
-## 4. Report back
+## 4. Move the ticket to In Progress
 
-Give the session name, branch and worktree path, and remind the user they can switch to it with `tmux switch-client -t <name>` or their session picker. Keep it to a few lines.
+When there's a Jira key and the ticket is in New or To Do, move it to **In Progress** once the session has started, following the `jira-tickets` skill: get the transitions with `listJiraIssueTransitions` (through `executeRead`) and use the one whose target status is "In Progress". Leave a ticket in any other status as it is.
+
+## 5. Report back
+
+Give the session name, branch and worktree path, say whether the ticket was moved to In Progress, and remind the user they can switch to it with `tmux switch-client -t <name>` or their session picker. Keep it to a few lines.
