@@ -1,4 +1,5 @@
---- Resizes the focused window and moves it between displays.
+--- Resizes the focused window and moves it between displays, and opens new VS Code windows on the
+--- right half of the screen with Source Control showing.
 local M = {}
 
 -- Hammerspoon animates by resizing the window over and over, and each resize makes the app redraw,
@@ -46,7 +47,18 @@ function M.splitFrontTwo()
   right:moveToUnit({ leftWidth, 0, 1 - leftWidth, 1 })
 end
 
+-- Kept at module level because Hammerspoon stops a window filter once nothing refers to it.
+local vscodeWindows
+
 function M.setup(opts)
+  vscodeWindows = hs.window.filter.new("Code")
+  vscodeWindows:subscribe(hs.window.filter.windowCreated, function(win)
+    win:moveToUnit(hs.layout.right50)
+    -- Opens Source Control, which meh+g is bound to in VS Code. The wait lets VS Code finish
+    -- restoring the project's last view first, or that would replace it.
+    hs.timer.doAfter(1, function() hs.eventtap.keyStroke(opts.meh, "g", nil, win:application()) end)
+  end)
+
   hs.hotkey.bind({ "ctrl" }, "left", leftHalf)
   hs.hotkey.bind({ "ctrl" }, "right", rightHalf)
   hs.hotkey.bind({ "ctrl" }, "up", maximize)
