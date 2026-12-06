@@ -164,11 +164,10 @@ key = "Key8"
 mods = "Command"
 chars = "\u00138"
 
-# Go to last window
 [[keyboard.bindings]]
 key = "Key9"
 mods = "Command"
-chars = "\u0013l"
+chars = "\u00139"
 
 # Cmd+Shift+[ -> tmux prefix + p -> previous tmux window
 # Use "{" because Shift+[ produces {
