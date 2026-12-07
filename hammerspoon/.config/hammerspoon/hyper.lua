@@ -1,5 +1,6 @@
 local alacritty = require("alacritty")
 local clipboard = require("clipboard")
+local focusMode = require("focus_mode")
 local windows = require("windows")
 
 local M = {}
@@ -10,7 +11,14 @@ local HOME = os.getenv("HOME")
 --- Returns a hotkey action that switches to an app, launching it if needed.
 --- Find an app's bundle ID with: osascript -e 'id of app "Slack"'
 local function focusApp(bundleID)
-  return function() hs.application.launchOrFocusByBundleID(bundleID) end
+  return function()
+    if focusMode.blocks(bundleID) then
+      focusMode.nag()
+      return
+    end
+
+    hs.application.launchOrFocusByBundleID(bundleID)
+  end
 end
 
 local bindings = {
@@ -33,6 +41,7 @@ local bindings = {
   f = function() hs.open(HOME .. "/Downloads") end,
   j = windows.splitFrontTwo,
   l = function() hs.caffeinate.systemSleep() end,
+  n = focusMode.toggle,
   v = clipboard.pasteUnstyled,
   tab = clipboard.pastePrevious,
 }
