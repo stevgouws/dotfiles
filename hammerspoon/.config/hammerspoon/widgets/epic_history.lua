@@ -5,12 +5,15 @@
 --- for Testing today to catch up. It reads the history file that widgets/epic.lua writes, and
 --- redraws whenever that file or the epic widget's figures change. The card itself is
 --- widgets/epic_history.html.
+---
+--- A switch on the card shows today's figures as if every ticket in review had passed it, e.g. when
+--- nobody is around to review. It changes nothing in Jira, Obsidian or the history file.
 local M = {}
 
 local epic = require("widgets.epic")
 
 -- Declared up front so the helpers further down stay local to this file but can still be called from setup.
-local place, render, todaysSnapshot, readHistory
+local place, render, todaysSnapshot, withTodaysFigures, readHistory
 
 local TEMPLATE = hs.configdir .. "/widgets/epic_history.html"
 
@@ -24,7 +27,14 @@ local MAX_ROWS = 10
 function M.setup(options)
   M.options = options
 
-  M.webview = hs.webview.new({ x = 0, y = 0, w = 735, h = 923 })
+  M.countReviewAsDone = false
+  local messages = hs.webview.usercontent.new("epicHistory"):setCallback(function(message)
+    if message.body ~= "toggleReview" then return end
+    M.countReviewAsDone = not M.countReviewAsDone
+    render()
+  end)
+
+  M.webview = hs.webview.new({ x = 0, y = 0, w = 735, h = 923 }, {}, messages)
     :windowStyle({ "borderless" })
     :transparent(true)
     :shadow(false)
@@ -54,7 +64,8 @@ function render()
     title = M.options.title,
     style = M.options.style or "glass",
     today = os.date("%Y-%m-%d"),
-    days = readHistory(),
+    days = withTodaysFigures(readHistory(), snapshot),
+    countReviewAsDone = M.countReviewAsDone,
     catchUp = catchUp,
     pointsPerDay = snapshot and snapshot.pointsPerDay,
     mustPointsLeft = snapshot and snapshot.mustPointsLeft,
@@ -65,11 +76,29 @@ function render()
   }))
 end
 
---- The epic widget's latest figures, e.g. the tickets to get to Ready for Testing today. Nil on a day
---- off, or before the epic widget has worked out today's figures.
+--- The epic widget's latest figures, e.g. the tickets to get to Ready for Testing today, with the
+--- tickets in review counted as done while the card's switch is on. Nil on a day off, or before the
+--- epic widget has worked out today's figures.
 function todaysSnapshot()
   local snapshot = epic.latestSnapshot
-  if snapshot and snapshot.workingDay and snapshot.date == os.date("%Y-%m-%d") then return snapshot end
+  if not (snapshot and snapshot.workingDay and snapshot.date == os.date("%Y-%m-%d")) then return end
+  if M.countReviewAsDone then return snapshot.ifReviewed end
+  return snapshot
+end
+
+--- The history with today's line swapped for `snapshot`'s figures, so the headline and chart follow
+--- the switch on the card. The history file keeps the real figures.
+function withTodaysFigures(days, snapshot)
+  local latest = days[#days]
+  if not (M.countReviewAsDone and snapshot and latest and latest.date == snapshot.date) then return days end
+  days[#days] = {
+    date = latest.date,
+    daysAhead = snapshot.daysAhead,
+    pointsAhead = snapshot.pointsAhead,
+    pointsComplete = snapshot.pointsComplete,
+    daysLate = snapshot.daysLate,
+  }
+  return days
 end
 
 --- The history file's `date,days_ahead,points_ahead,points_complete,days_late` lines, oldest first.

@@ -63,34 +63,23 @@ const today = parseDate(EPIC.today);
 
 // A ticket is finished on my side once it's with QA.
 const COMPLETE = new Set(["Ready for Testing", "In Testing", "Done"]);
-const open = EPIC.tickets.filter((t) => !COMPLETE.has(t.status));
-const must = open.filter((t) => !t.stretch);
-const stretch = open.filter((t) => t.stretch);
-const done = EPIC.tickets.filter((t) => COMPLETE.has(t.status) && !t.stretch);
 const STAGES = {
 	"Ready for review": { rank: 0, name: "In review" },
 	"Waiting for review": { rank: 0, name: "In review" },
 	"In Review": { rank: 0, name: "In review" },
 	"In Progress": { rank: 1, name: "In progress" },
 };
+const IN_REVIEW = Object.keys(STAGES).filter((status) => STAGES[status].rank === 0);
 
 const daysUntilDue = workingDaysUntil(due);
-const epicDays = sum(must, "days");
-const stretchDays = sum(stretch, "days");
 // BAU is planned as one ticket of bau_points_per_week points a week, so it takes this much of each working day.
 const bauPerDay = EPIC.bauDaysPerWeek / 5;
 const bauDays = daysUntilDue * bauPerDay;
-const spare = daysUntilDue - epicDays - bauDays;
-const daysPerPoint = epicDays / sum(must, "points");
-const pointsDone = sum(done, "points");
-const pointsAll = pointsDone + sum(must, "points");
-
-// Working day (counted from tomorrow) on which the must-haves, then the stretch goals, are done,
-// giving each working day to the epic apart from its share of BAU.
+// Working days (counted from tomorrow) are given to the epic apart from their share of BAU.
 const capacityPerDay = 1 - bauPerDay;
-const mustFinish = epicDays / capacityPerDay;
-const stretchFinish = (epicDays + stretchDays) / capacityPerDay;
-const stretchSpare = spare - stretchDays;
+
+const { epicDays, stretchDays, spare, daysPerPoint, pointsDone, pointsAll, mustFinish, stretchFinish, stretchSpare } =
+	forecast(COMPLETE);
 const finish = dateOfWorkingDay(mustFinish);
 
 const card = document.getElementById("card");
@@ -199,27 +188,64 @@ function stretchSummary() {
 }
 
 /**
+ * The epic's figures when the tickets with a status in `complete` count as finished: what's left,
+ * the working day (counted from tomorrow) the must-haves and then the stretch goals are done on,
+ * and the days to spare before the due date.
+ */
+function forecast(complete) {
+	const open = EPIC.tickets.filter((t) => !complete.has(t.status));
+	const must = open.filter((t) => !t.stretch);
+	const stretch = open.filter((t) => t.stretch);
+	const done = EPIC.tickets.filter((t) => complete.has(t.status) && !t.stretch);
+	const epicDays = sum(must, "days");
+	const stretchDays = sum(stretch, "days");
+	const spare = daysUntilDue - epicDays - bauDays;
+	const pointsDone = sum(done, "points");
+	return {
+		must,
+		epicDays,
+		stretchDays,
+		spare,
+		daysPerPoint: epicDays / sum(must, "points"),
+		pointsDone,
+		pointsAll: pointsDone + sum(must, "points"),
+		// Stretch goals included, unlike pointsDone.
+		pointsComplete: sum(EPIC.tickets.filter((t) => complete.has(t.status)), "points"),
+		mustFinish: epicDays / capacityPerDay,
+		stretchFinish: (epicDays + stretchDays) / capacityPerDay,
+		stretchSpare: spare - stretchDays,
+	};
+}
+
+/**
  * Today's figures for epic.lua to save in the history file. Today isn't counted as a working day
  * left, so pointsAhead below zero is also how many points would have to be done today to catch up.
+ * `ifReviewed` has the same figures as if every ticket in review had passed it, for
+ * epic_history.lua to show when nobody is around to review; it isn't saved.
  */
 function snapshot() {
-	const pointsAhead = daysPerPoint ? spare / daysPerPoint : null;
-	// Doing this many points in a day keeps the epic as far ahead or short as it was.
-	const pointsPerDay = daysPerPoint ? capacityPerDay / daysPerPoint : null;
-	const pointsComplete = sum(EPIC.tickets.filter((t) => COMPLETE.has(t.status)), "points");
+	return {
+		...figuresOf(forecast(COMPLETE)),
+		ifReviewed: figuresOf(forecast(new Set([...COMPLETE, ...IN_REVIEW]))),
+	};
+}
+
+function figuresOf(forecast) {
+	const { spare, daysPerPoint } = forecast;
 	return {
 		date: EPIC.today,
 		daysAhead: spare,
-		daysLate: daysLate(mustFinish),
-		pointsAhead,
-		pointsComplete,
-		pointsPerDay,
-		mustPointsLeft: sum(must, "points"),
+		daysLate: daysLate(forecast.mustFinish),
+		pointsAhead: daysPerPoint ? spare / daysPerPoint : null,
+		pointsComplete: forecast.pointsComplete,
+		// Doing this many points in a day keeps the epic as far ahead or short as it was.
+		pointsPerDay: daysPerPoint ? capacityPerDay / daysPerPoint : null,
+		mustPointsLeft: sum(forecast.must, "points"),
 		// Including today, unlike daysUntilDue.
 		workingDaysLeft: daysUntilDue + (isWorkingDay(today) ? 1 : 0),
 		capacityPerDay,
 		workingDay: isWorkingDay(today),
-		catchUp: catchUp(),
+		catchUp: catchUp(forecast),
 	};
 }
 
@@ -229,7 +255,7 @@ function snapshot() {
  * those in progress, as they're the closest to done, then the rest in work order. Empty when it's on
  * track already.
  */
-function catchUp() {
+function catchUp({ must, spare }) {
 	const queue = [...must].sort((a, b) =>
 		stageOf(a).rank - stageOf(b).rank || (a.order ?? Infinity) - (b.order ?? Infinity) || a.key.localeCompare(b.key));
 	const tickets = [];

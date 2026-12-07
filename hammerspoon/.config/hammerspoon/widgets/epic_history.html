@@ -47,6 +47,13 @@
 	.target li.more { font-weight: 400; color: var(--muted); }
 	.target .stage { margin-top: 10px; font-size: 0.75em; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 	svg { margin-top: 8px; }
+	.head { display: flex; justify-content: space-between; align-items: center; }
+	.switch { display: flex; align-items: center; gap: 10px; font-size: 0.8em; color: var(--muted); cursor: pointer; }
+	.switch.on { color: var(--text); }
+	.switch .track { width: 40px; height: 22px; border-radius: 11px; background: var(--faint); border: 1px solid var(--edge); position: relative; }
+	.switch.on .track { background: var(--epic); }
+	.switch .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); }
+	.switch.on .track::after { left: 20px; background: var(--card); }
 </style>
 </head>
 <body>
@@ -80,8 +87,14 @@ if (days.length) draw(Math.max(110, 150 + spareHeight()));
 
 function draw(chartHeight) {
 	card.innerHTML = days.length
-		? `<div class="content"><div><div class="title">${escape(HISTORY.title)}</div>${headline()}</div>${doneToday()}${catchUp()}${chart(chartHeight)}</div>`
+		? `<div class="content"><div><div class="head"><span class="title">${escape(HISTORY.title)}</span>${reviewSwitch()}</div>${headline()}</div>${doneToday()}${catchUp()}${chart(chartHeight)}</div>`
 		: `<div class="content"><div class="title">${escape(HISTORY.title)}</div><div class="sub">No days recorded yet.</div></div>`;
+}
+
+/** Counts the tickets in review as done in today's figures; epic_history.lua keeps whether it's on. */
+function reviewSwitch() {
+	return `<span class="switch${HISTORY.countReviewAsDone ? " on" : ""}" onclick="webkit.messageHandlers.epicHistory.postMessage('toggleReview')">
+		In review counts as done<span class="track"></span></span>`;
 }
 
 /** The card's height not taken up by its content; below zero when the content doesn't fit. */
