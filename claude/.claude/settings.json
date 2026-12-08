@@ -52,6 +52,16 @@
           }
         ]
       }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$HOME/.claude/skills/big/hook.py\""
+          }
+        ]
+      }
     ]
   },
   "worktree": {
