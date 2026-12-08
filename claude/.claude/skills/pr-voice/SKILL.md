@@ -57,6 +57,8 @@ This PR
 >
 > This PR just triggers the media deletion after the `DELIVERED` event instead, which shouldn't really affect non-templated messages (apart from happening slightly later) and correctly deletes templated media _after_ it sends the template.
 
+That's for a subtle bug. For a small fix, e.g. a config change, size still wins: open with "This PR just ..." and give the cause in one sentence after it. Don't paste error output or logs unless the cause isn't clear without them.
+
 **Tone**
 - First person, conversational, same voice as my Slack messages but in full sentences.
 - Honest about uncertainty and limits: "Not super familiar with helm so let me know if there is a better or established pattern for this", "although I'm not 100% sure which bit was causing it. Time will tell if it's completely fixed."
