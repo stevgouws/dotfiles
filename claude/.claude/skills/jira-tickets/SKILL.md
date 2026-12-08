@@ -1,6 +1,6 @@
 ---
 name: jira-tickets
-description: Create or edit the user's Jira tickets and subtasks (VoxSmart Atlassian site) with the right wording, title format and links. Use when asked to create, raise, add or update a Jira ticket, story, task or subtask, or to add subtasks under a ticket.
+description: Create, edit or move the user's Jira tickets and subtasks (VoxSmart Atlassian site): wording, title format, links, and status transitions. Use when asked to create, raise, add or update a Jira ticket, story, task or subtask, add subtasks under a ticket, or move a ticket to another status (e.g. "mark it ready for testing", "move to In Review", "close it", "mark done").
 ---
 
 # Jira tickets
