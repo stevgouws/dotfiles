@@ -96,6 +96,20 @@ Example - UUI-2595's task, labelled `review` and `stacked`:
 > **Keyword search inside communication content**
 > [UUI-2595](…) • [#1201](…) → [#1199](…) • [Obsidian](…)
 
+### Blocked PRs
+
+A blocked PR merges into `main` but can't go in until something else happens first, such as another repo's PR being merged or released, or a migration running. Unlike a stacked PR, its base branch doesn't change when the blocker clears, so the task has to say what it's waiting on:
+
+- **Description:** `blocked by` after its PR link, with a link to what it's waiting on, e.g. `[#2197](<pr url>) • blocked by [#1203](<pr url>)`. Keep it that short: no note of what has to happen to it.
+- **Label:** `blocked`, alongside its other labels.
+
+Once that event happens, remove the `blocked by …` part and the `blocked` label. If you can't tell whether it has happened, e.g. whether a release includes the change, ask rather than guess.
+
+Example - the bleeding-edge VX1 task, labelled `review` and `blocked`:
+
+> **Deploy the VX1 UI on bleeding-edge**
+> [#2197](…) • blocked by [#1203](…)
+
 ### Subtasks for later
 
 These labels mean the task's subtasks are work for after an event, not before it:
