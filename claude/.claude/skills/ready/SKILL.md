@@ -1,12 +1,12 @@
 ---
 name: ready
-description: Mark the current branch's PR ready for review, move its tickets' Todoist tasks to Waiting For and its Jira tickets to Ready for review, and post it to #vs-nexus-prs. Only when the user types /ready.
+description: Mark the current branch's PR ready for review, move its tickets' Todoist tasks to Waiting For and its Jira tickets to Ready for review, and post it to #vs-nexus-prs when the repo is a Nexus repo. Only when the user types /ready.
 disable-model-invocation: true
 ---
 
 # Ready for review
 
-Typing `/ready` is the user's go-ahead for every step, including the Slack post, so don't show a preview first. With an argument (`/ready 1190` or a PR URL), use that PR. Otherwise use the PR for the current branch (`gh pr view --json number,url,title,isDraft,statusCheckRollup`).
+Typing `/ready` is the user's go-ahead for every step, including the Slack post for a Nexus repo, so don't show a preview first. With an argument (`/ready 1190` or a PR URL), use that PR. Otherwise use the PR for the current branch (`gh pr view --json number,url,title,isDraft,statusCheckRollup`).
 
 ## 1. Check, then mark it ready
 
@@ -33,6 +33,12 @@ For each ticket key in the PR title, move the ticket to **Ready for review**, fo
 
 ## 4. Slack
 
+Only post when the repo belongs to the Nexus team. These are the Nexus repos:
+
+- `vs-fe-unified-ui-svc` (`fe-ui`)
+
+For any other repo, e.g. `vsp`, don't post: reply with the message in a code block, ready to paste, as the `slack-formatting` skill describes, and say it wasn't posted because the repo isn't a Nexus repo. If the user says a repo belongs to Nexus, add it to the list above.
+
 Post to `#vs-nexus-prs` - channel `C0C8V12TUAC` - as the user, following `slack-formatting`. The message is the repo's short name in backticks, " - ", and the PR title without its `type(TICKET):` prefix, linked to the PR, nothing else:
 
 ```
@@ -43,4 +49,4 @@ Use the name the user calls the repo by (`fe-ui` for `vs-fe-unified-ui-svc`), or
 
 ## Reply
 
-One line per step: the PR link, which Todoist tasks moved, which Jira tickets moved, and the Slack message link.
+One line per step: the PR link, which Todoist tasks moved, which Jira tickets moved, and the Slack message link, or the message to paste for a non-Nexus repo.
