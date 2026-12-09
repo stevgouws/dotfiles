@@ -30,9 +30,8 @@ Friendly, direct, low-ceremony. A colleague talking to colleagues, not a manager
 - Pushback is direct and fair: acknowledge their point, state mine plainly, keep it warm ("I don't think that's a fair statement mate :laughing:", "I 100% agree that… but…"), then move on ("we can see how it goes :+1:").
 
 **Emoji**
-- Slack shortcodes, one per message at most, usually at the end: `:+1:` `:laughing:` `:sweat_smile:` `:wave:` `:wink:` `:white_check_mark:`.
-- `:point_up_2:` / `:point_down:` to refer to an adjacent message or attachment. Never `:point_right:` before a link, and never `:pray:`.
-- `:laughing:` or `:sweat_smile:` to soften a complaint, a correction or an awkward ask.
+- Don't put emoji in a draft. I add them myself when I want one, so the examples in this skill that have one are messages I wrote, not a pattern to copy. For example, a re-approval ask is just "sorry, can I please get a re-approval on this one after the rebase?", with no `:sweat_smile:`.
+- If I ask for one, use a Slack shortcode, at most one per message, at the end. `:point_up_2:` and `:point_down:` refer to an adjacent message or attachment. Never use `:point_right:` before a link, and never `:pray:`.
 
 **Formatting**
 - For anything going into Slack, follow the `slack-formatting` skill ([[slack-formatting]]). It covers Markdown links, bullets, backticks and the code block.
