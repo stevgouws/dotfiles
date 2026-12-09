@@ -1,8 +1,8 @@
 --- A desktop widget, on the right half of the MacBook's own screen beside the epic widget, charting
 --- how many days late the epic's must-haves would finish as of the end of each working day, to show
 --- whether it's catching up or falling further behind, how many points are done today against a
---- day's worth and the pace to hit the due date, and when it's short, which tickets to get to Ready
---- for Testing today to catch up. It reads the history file that widgets/epic.lua writes, and
+--- day's worth and the pace to hit the due date, and the epic's tickets in review or in progress,
+--- marking which to get to Ready for Testing today to catch up when it's short. It reads the history file that widgets/epic.lua writes, and
 --- redraws whenever that file or the epic widget's figures change. The card itself is
 --- widgets/epic_history.html.
 ---
@@ -17,7 +17,7 @@ local place, render, todaysSnapshot, withTodaysFigures, readHistory
 
 local TEMPLATE = hs.configdir .. "/widgets/epic_history.html"
 
--- Past this many tickets, the catch-up list's last row says how many more there are.
+-- Past this many tickets, the ticket list's last row says how many more there are.
 local MAX_ROWS = 10
 
 --- Options:
@@ -59,14 +59,14 @@ end
 
 function render()
   local snapshot = todaysSnapshot()
-  local catchUp = snapshot and snapshot.catchUp or {}
+  local workList = snapshot and snapshot.workList or {}
   M.webview:html(epic.fillTemplate(TEMPLATE, {
     title = M.options.title,
     style = M.options.style or "glass",
     today = os.date("%Y-%m-%d"),
     days = withTodaysFigures(readHistory(), snapshot),
     countReviewAsDone = M.countReviewAsDone,
-    catchUp = catchUp,
+    workList = workList,
     pointsPerDay = snapshot and snapshot.pointsPerDay,
     mustPointsLeft = snapshot and snapshot.mustPointsLeft,
     workingDaysLeft = snapshot and snapshot.workingDaysLeft,

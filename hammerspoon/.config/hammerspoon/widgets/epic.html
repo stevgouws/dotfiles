@@ -245,24 +245,25 @@ function figuresOf(forecast) {
 		workingDaysLeft: daysUntilDue + (isWorkingDay(today) ? 1 : 0),
 		capacityPerDay,
 		workingDay: isWorkingDay(today),
-		catchUp: catchUp(forecast),
+		workList: workList(forecast),
 	};
 }
 
 /**
- * The must-haves to finish today for the epic to start tomorrow on track: the fewest from the front
- * of the queue whose days cover the shortfall. The queue starts with the tickets in review, then
- * those in progress, as they're the closest to done, then the rest in work order. Empty when it's on
- * track already.
+ * The must-haves in review or in progress, plus any more needed to catch up today, closest to done
+ * first: those in review, then in progress, then the rest in work order. `today` marks the fewest
+ * from the front of that queue whose days cover the shortfall, which are what to finish today for
+ * the epic to start tomorrow on track. None are marked when it's on track already.
  */
-function catchUp({ must, spare }) {
+function workList({ must, spare }) {
 	const queue = [...must].sort((a, b) =>
 		stageOf(a).rank - stageOf(b).rank || (a.order ?? Infinity) - (b.order ?? Infinity) || a.key.localeCompare(b.key));
 	const tickets = [];
 	let shortfall = -spare;
 	for (const t of queue) {
-		if (r1(shortfall) <= 0) break;
-		tickets.push({ key: t.key, title: t.title, points: t.points, stage: stageOf(t).name });
+		const today = r1(shortfall) > 0;
+		if (!today && stageOf(t).name === "To do") break;
+		tickets.push({ key: t.key, title: t.title, points: t.points, stage: stageOf(t).name, today });
 		shortfall -= t.days;
 	}
 	return tickets;

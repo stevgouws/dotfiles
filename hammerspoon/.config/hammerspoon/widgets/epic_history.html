@@ -44,7 +44,9 @@
 	.target li { display: flex; gap: 12px; font-weight: 600; line-height: 1.55; white-space: nowrap; }
 	.target li .pts { width: 1.2em; flex: none; text-align: right; color: var(--epic); font-variant-numeric: tabular-nums; }
 	.target li .name { overflow: hidden; text-overflow: ellipsis; }
-	.target li.more { font-weight: 400; color: var(--muted); }
+	.target li.more, .target li.later { font-weight: 400; color: var(--muted); }
+	.target li.later .pts { color: var(--muted); }
+	.target li.cutoff { margin: 6px 0; border-top: 2px dashed var(--epic); font-size: 0.7em; text-transform: uppercase; letter-spacing: 0.06em; color: var(--epic); }
 	.target .stage { margin-top: 10px; font-size: 0.75em; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 	svg { margin-top: 8px; }
 	.head { display: flex; justify-content: space-between; align-items: center; }
@@ -68,13 +70,14 @@ const HISTORY = __DATA__;
 document.body.dataset.style = HISTORY.style || "glass";
 // Lua's JSON encoder writes an empty list as {}.
 const days = Array.isArray(HISTORY.days) ? HISTORY.days : [];
-const catchUpTickets = Array.isArray(HISTORY.catchUp) ? HISTORY.catchUp : [];
+const workList = Array.isArray(HISTORY.workList) ? HISTORY.workList : [];
+const todaysTickets = workList.filter((t) => t.today);
 
 const latest = days.at(-1);
 const previous = days.at(-2);
 // The epic widget keeps rewriting today's figure until the day ends, so it isn't an end-of-day one yet.
 const latestIsToday = latest?.date === HISTORY.today;
-const clearingToday = latestIsToday && catchUpTickets.length > 0;
+const clearingToday = latestIsToday && todaysTickets.length > 0;
 
 const card = document.getElementById("card");
 // The chart fills the card, which is as wide as the window epic_history.lua opens.
@@ -87,7 +90,7 @@ if (days.length) draw(Math.max(110, 150 + spareHeight()));
 
 function draw(chartHeight) {
 	card.innerHTML = days.length
-		? `<div class="content"><div><div class="head"><span class="title">${escape(HISTORY.title)}</span>${reviewSwitch()}</div>${headline()}</div>${doneToday()}${catchUp()}${chart(chartHeight)}</div>`
+		? `<div class="content"><div><div class="head"><span class="title">${escape(HISTORY.title)}</span>${reviewSwitch()}</div>${headline()}</div>${doneToday()}${ticketList()}${chart(chartHeight)}</div>`
 		: `<div class="content"><div class="title">${escape(HISTORY.title)}</div><div class="sub">No days recorded yet.</div></div>`;
 }
 
@@ -148,29 +151,32 @@ function progressRow(label, done, target) {
 }
 
 /**
- * When short, the tickets to get to Ready for Testing today for tomorrow to start on track, under a
- * heading for each stage they're at (in review, in progress, to do). Past maxRows, the last row says
- * how many more there are.
+ * The epic's tickets in review or in progress, under a heading for each stage they're at, and when
+ * short, any to do ones needed as well. A dashed line under the ones to get to Ready for Testing
+ * today to catch up, with the rest dimmed below it. Past maxRows, the last row says how many more
+ * there are.
  */
-function catchUp() {
-	if (!catchUpTickets.length) return "";
-	const count = catchUpTickets.length;
+function ticketList() {
+	if (!workList.length) return "";
+	const count = workList.length;
 	const maxRows = HISTORY.maxRows || count;
-	const shown = count > maxRows ? catchUpTickets.slice(0, maxRows - 1) : catchUpTickets;
+	const shown = count > maxRows ? workList.slice(0, maxRows - 1) : workList;
+	const lastForToday = shown.findLastIndex((t) => t.today);
 	const groups = [];
-	for (const t of shown) {
-		if (groups.at(-1)?.stage !== t.stage) groups.push({ stage: t.stage, tickets: [] });
-		groups.at(-1).tickets.push(t);
-	}
+	shown.forEach((t, i) => {
+		if (groups.at(-1)?.stage !== t.stage) groups.push({ stage: t.stage, rows: [] });
+		const rows = groups.at(-1).rows;
+		rows.push(`<li${t.today ? "" : ' class="later"'}><span class="pts">${t.points ?? ""}</span><span class="name">${escape(t.title)}</span></li>`);
+		if (i === lastForToday) rows.push(`<li class="cutoff">▲ Clear these today to catch up</li>`);
+	});
 	const lists = groups.map((group, i) => {
-		const rows = group.tickets.map((t) => `<li><span class="pts">${t.points ?? ""}</span><span class="name">${escape(t.title)}</span></li>`).join("");
 		const more = i === groups.length - 1 && count > shown.length
 			? `<li class="more"><span class="pts"></span><span class="name">and ${count - shown.length} more</span></li>`
 			: "";
-		return `<div class="stage">${escape(group.stage ?? "To do")}</div><ul>${rows}${more}</ul>`;
+		return `<div class="stage">${escape(group.stage ?? "To do")}</div><ul>${group.rows.join("")}${more}</ul>`;
 	}).join("");
 	return `<div class="target">
-		<div class="sub">To Ready for Testing today to catch up</div>
+		<div class="sub">In review and in progress</div>
 		${lists}
 	</div>`;
 }
@@ -269,11 +275,11 @@ function points(day) {
 }
 
 /**
- * Today's shortfall in points, from the catch-up tickets rather than the history file's average days
+ * Today's shortfall in points, from today's tickets rather than the history file's average days
  * per point, as the next tickets in the queue can cost more or fewer days per point than the average.
  */
 function catchUpPoints() {
-	return catchUpTickets.reduce((total, t) => total + (t.points || 0), 0);
+	return todaysTickets.reduce((total, t) => total + (t.points || 0), 0);
 }
 
 /** How the days late moved: up means catching up, down means falling further behind. */
