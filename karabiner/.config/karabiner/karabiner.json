@@ -23,6 +23,24 @@
                         ]
                     },
                     {
+                        "description": "Change fn (globe) to meh key (control+option+shift)",
+                        "manipulators": [
+                            {
+                                "from": {
+                                    "key_code": "fn",
+                                    "modifiers": { "optional": ["any"] }
+                                },
+                                "to": [
+                                    {
+                                        "key_code": "left_shift",
+                                        "modifiers": ["left_control", "left_option"]
+                                    }
+                                ],
+                                "type": "basic"
+                            }
+                        ]
+                    },
+                    {
                         "description": "Map Option+U to F18",
                         "enabled": false,
                         "manipulators": [
