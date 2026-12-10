@@ -31,6 +31,18 @@ type(TICKET-123): Short summary in sentence case
 
 **Size it to the change.** Most of my PRs are a sentence or two plus the testing line. Only big or subtle changes get extra sections. Don't pad a small PR with headings.
 
+**Keep the description short and fold the rest away.** Keep `## Description` to the opening line and a sentence or two on what the PR achieves. Put anything a reviewer only needs if they want to dig in in a collapsible block straight after, in short bullets: edge cases, failure handling, limits, trade-offs, what's left for another ticket. Use an `<h3>` in the summary so it reads as a heading:
+```
+<details>
+<summary><h3>More details</h3></summary>
+
+- When the filters rule out calls or messages, it just downloads the other CSV on its own.
+- If one of the two fails, it still downloads the one that worked and shows an error for the other.
+
+</details>
+```
+Leave callouts, `## Additional Fixes`, `## Testing`, `## Screenshots` and `## Post-Merge Actions` outside the block.
+
 **Opening line.** Almost always starts "This PR ..." and very often "This PR just ..." for small changes:
 - `This PR just removes the onError handler that's no longer present on the event-client. (It was only logging anyway.)`
 - `This PR adds the detail modal on the Connectivity Page with Changelog and Invites & reminders tabs.`
@@ -72,7 +84,7 @@ That's for a subtle bug. For a small fix, e.g. a config change, size still wins:
 - Risks or things reviewers should know go in a `> [!NOTE]` or `> [!WARNING]` callout, not a separate `## Please note` heading. E.g. an accepted risk: what could go wrong, what would actually happen, and why it's acceptable. See **Callouts** for where they go.
 - `## Backwards compatibility` when relevant.
 - `## Post-Merge Actions` with checkboxes for anything that has to happen after merge: `- [ ] Please merge <link>`.
-- `## Detail` / `## More detail` or `## Explanation` for the deeper reasoning, after the short version. Put very deep root-cause detail in a `<details><summary>More details about why ...</summary>` block.
+- Deeper reasoning or root-cause detail goes in the `More details` block described above, not in `## Detail` or `## Explanation` sections.
 - `## Usage` with a code block for new scripts or commands.
 - `## Validation` when I checked something manually that tests don't cover.
 - `## Query Performance impact` with the `EXPLAIN` output for query changes.
@@ -220,17 +232,17 @@ This PR implements the new Connectivity Page with permissions for a new `connect
 
 This PR just changes instances of `example` to `examples` and `summary` to `description` to conform to the spec.
 
-## Detail
+<details>
+<summary><h3>More details</h3></summary>
 
-`example` and `summary` are OpenAPI keywords, but for events we are _not_ using OpenAPI, we're using AsyncAPI, which is based on JSON Schema and uses `examples` and `description` instead.
+- `example` and `summary` are OpenAPI keywords, but for events we are _not_ using OpenAPI, we're using AsyncAPI, which is based on JSON Schema and uses `examples` and `description` instead.
+- Conforming to the spec lets us use the `ajv` validator that ships with the generator, so consumers can validate events very easily:
 
-Conforming to the spec lets us use the `ajv` validator that ships with the generator, so consumers can validate events very easily:
+  <code snippet>
 
-<code snippet>
+- I considered adding linting and validation to the pipeline, but it's pretty complicated, and given no one else is using the validator yet and it's opt-in, I thought I'd leave it for now and we can see how it goes.
 
-## More detail
-
-I considered adding linting and validation to the pipeline, but it's pretty complicated, and given no one else is using the validator yet and it's opt-in, I thought I'd leave it for now and we can see how it goes.
+</details>
 ```
 
 ## Process
