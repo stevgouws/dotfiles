@@ -77,6 +77,10 @@ Write comments for the next reader of the code, not for the person who asked for
 - Keep a docblock to what the unit itself does, at its own level ("sends X to Y instead of Z"), not the knock-on effects elsewhere in the system. When the behaviour depends on a setting, name the setting.
 - Put the reason for a particular line next to that line, not in the docblock.
 
+## TypeScript
+
+- When code needs both a list of values and a union type of them, declare the list `as const` and derive the type from it, so the values live in one place: `export const VSP_COMM_TYPES = ["call", "message"] as const;` then `export type VspCommType = (typeof VSP_COMM_TYPES)[number];`. Don't write the union and the array out separately.
+
 ## React components
 
 - Declare components with `function Name() {}`, not `const Name = () => {}`, unless the project's own instructions say to use arrow functions. A code example that happens to use an arrow function doesn't count.
@@ -91,6 +95,7 @@ Write comments for the next reader of the code, not for the person who asked for
 
 - Handle the unwanted cases first with early returns, and put the happy path at the bottom of the function: `if (result !== "signedIn") return;` then `reloadQueries();`, not `if (result === "signedIn") reloadQueries();`. Leave existing code as it is unless you're restructuring that branch anyway.
 - Use an expression (a ternary, or `&&` and `||`) only for a short choice that reads in one go. When it branches more than once, needs a comment partway through, or spans several lines of JSX or config, write it with `if` and early returns instead: a function body for a condition, a small getter function for a route list (`getLoginRoutes(featureFlags)`), or a small component for JSX. For example, `isShownInSidebar` returns `false` when the VCS permissions fail, then `true` when there's no VSP session, then the VSP check, rather than one `&&`/`||` chain with a comment in the middle.
+- A ternary that picks between two single elements stays inline, even when the formatter spreads it over several lines, e.g. `{isAuthenticated ? <ExportAllCsvButton filterAndSortParams={filterAndSortParams} /> : <Button onClick={openSignInDialog}>Sign in to VSP</Button>}`. Moving a choice that simple into its own component only adds a jump for the reader.
 
 ## File layout
 

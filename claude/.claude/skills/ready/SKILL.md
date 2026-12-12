@@ -36,6 +36,9 @@ For each ticket key in the PR title, move the ticket to **Ready for review**, fo
 Only post when the repo belongs to the Nexus team. These are the Nexus repos:
 
 - `vs-fe-unified-ui-svc` (`fe-ui`)
+- `vs-fe-speech-ui-svc` (`speech-ui`)
+- `vs-fe-vx1-components-lib` (`vx1`)
+- `vs-fe-utils-library` (`fe-utils`)
 
 For any other repo, e.g. `vsp`, don't post: reply with the message in a code block, ready to paste, as the `slack-formatting` skill describes, and say it wasn't posted because the repo isn't a Nexus repo. If the user says a repo belongs to Nexus, add it to the list above.
 
