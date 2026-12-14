@@ -43,6 +43,8 @@ type(TICKET-123): Short summary in sentence case
 ```
 Leave callouts, `## Additional Fixes`, `## Testing`, `## Screenshots` and `## Post-Merge Actions` outside the block.
 
+`More details` is for the human reviewer, so keep it to what they'd want to know: where the PR differs from the ticket, limits, follow-up tickets. Leave out how the code works when its comments already say so. Reasoning that only an agent reviewer needs, like why a review finding isn't a problem, goes in the asides section from the `pr-review-asides` skill instead. A small change that isn't the main point of the PR, e.g. a config tweak, gets its own bullet in the description, not a line in `More details`.
+
 **Opening line.** Almost always starts "This PR ..." and very often "This PR just ..." for small changes:
 - `This PR just removes the onError handler that's no longer present on the event-client. (It was only logging anyway.)`
 - `This PR adds the detail modal on the Connectivity Page with Changelog and Invites & reminders tabs.`
