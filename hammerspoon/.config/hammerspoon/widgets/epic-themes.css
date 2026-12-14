@@ -16,7 +16,7 @@ body, body[data-style="glass"] {
 	--font: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
 	--headline-font: var(--font);
 }
-/* Wasp is the Obsidian theme (gruvbox-based, yellow on near-black); these are its colours, with gruvbox-material's softer red. */
+/* Wasp is the Obsidian theme (gruvbox-based, yellow on near-black); these are its colours, with gruvbox-material's softer red, and its muted blue for "good" so it stands apart from the warm colours. */
 body[data-style="wasp"] {
 	--card: rgba(25, 25, 25, 0.94);
 	--edge: rgba(248, 197, 55, 0.22);
@@ -25,7 +25,7 @@ body[data-style="wasp"] {
 	--faint: rgba(250, 242, 214, 0.07);
 	--epic: #f8c537;
 	--bau: #d49335;
-	--good: #8ec07c;
+	--good: #7daea3;
 	--warn: #fe8019;
 	--bad: #ea6962;
 }
