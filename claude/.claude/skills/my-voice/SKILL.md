@@ -42,6 +42,7 @@ Friendly, direct, low-ceremony. A colleague talking to colleagues, not a manager
 **Things I'd always have to rewrite**
 - Em dashes. I use a comma, full stop, parentheses or " - ".
 - Stiff or corporate phrasing: "I hope this finds you well", "just circling back", "Great question!", "I'd be happy to", "Let me know if you have any questions", "delve", "leverage", "streamline".
+- Opening a reply to a review comment with "Good catch" (or "Good spot", "Nice catch"). Start with what was done or why it was left: "Fixed, it now … - 1f60037c".
 - Over-explaining, over-apologising, or exclamation marks on every sentence.
 - Typos. My real messages have some, but don't copy them. A clean draft is what I want.
 

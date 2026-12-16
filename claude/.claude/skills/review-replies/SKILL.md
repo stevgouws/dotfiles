@@ -29,7 +29,7 @@ Once every point is decided, draft the reply in the user's voice (`my-voice`):
 - Points from a review body go in one PR comment. Inline comments get a reply in their own thread.
 - Quote each point word for word in a `>` block, then put the reply underneath. Don't number or bold-label them instead: the quotes are what make it readable.
 - Keep each reply to one or two sentences: what was done, or why it was left.
-- For a point that was fixed, end the reply with ` - <short commit hash>` (e.g. `Good catch, removed it - 1d53cfd0`). GitHub links the hash. If the fix isn't committed yet, ask to commit and push first, so the hash exists and is on the remote.
+- For a point that was fixed, end the reply with ` - <short commit hash>` (e.g. `Removed it - 1d53cfd0`). Don't open a reply with "Good catch" or similar: start with what was done. GitHub links the hash. If the fix isn't committed yet, ask to commit and push first, so the hash exists and is on the remote.
 - A short opener such as "Thanks! Went through them:" is enough. No sign-off.
 
 ## 4. Hand it over
