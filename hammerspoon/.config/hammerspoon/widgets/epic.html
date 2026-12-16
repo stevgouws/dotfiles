@@ -37,9 +37,7 @@
 	svg text { font-family: inherit; font-variant-numeric: tabular-nums; }
 	.head { display: flex; justify-content: space-between; align-items: baseline; }
 	.finish { font-size: 0.62em; color: var(--text); }
-	.row { display: flex; justify-content: space-between; align-items: baseline; }
-	.pill { font-weight: 600; font-variant-numeric: tabular-nums; }
-	.stretch { padding-top: 20px; border-top: 1px solid var(--edge); }
+	.stretch { display: flex; flex-direction: column; gap: 14px; padding-top: 20px; border-top: 1px solid var(--edge); }
 </style>
 </head>
 <body>
@@ -78,9 +76,10 @@ const bauDays = daysUntilDue * bauPerDay;
 // Working days (counted from tomorrow) are given to the epic apart from their share of BAU.
 const capacityPerDay = 1 - bauPerDay;
 
-const { epicDays, stretchDays, spare, daysPerPoint, pointsDone, pointsAll, mustFinish, stretchFinish, stretchSpare } =
-	forecast(COMPLETE);
-const finish = dateOfWorkingDay(mustFinish);
+const {
+	epicDays, stretchDays, spare, daysPerPoint, pointsDone, pointsAll, mustFinish,
+	stretchFinish, stretchSpare, stretchDaysPerPoint, pointsComplete, pointsAllWithStretch,
+} = forecast(COMPLETE);
 
 const card = document.getElementById("card");
 // The charts fill the card, which is as wide as the window epic.lua opens.
@@ -94,9 +93,9 @@ draw(Math.max(140, 200 + spareHeight()));
 function draw(burndownHeight) {
 	card.innerHTML = `<div class="content">
 		<div class="head"><span class="title">${escape(EPIC.title)}</span><span class="sub">due ${fmt(due)}</span></div>
-		${summary()}
-		${burndown(burndownHeight)}
+		${summary({ ringColour: "var(--epic)", pointsDone, pointsAll, finishDay: mustFinish, spare, daysPerPoint })}
 		${stretchSummary()}
+		${burndown(burndownHeight)}
 	</div>`;
 }
 
@@ -107,22 +106,22 @@ function spareHeight() {
 	return inner - card.firstElementChild.offsetHeight;
 }
 
-function summary() {
+function summary({ ringColour, pointsDone, pointsAll, finishDay, spare, daysPerPoint }) {
 	return `<div style="display:flex;align-items:center;gap:24px">
-		${progressRing(pointsDone / pointsAll)}
+		${progressRing(pointsAll ? pointsDone / pointsAll : 1, ringColour)}
 		<div>
-			<div class="big" style="color:${colour(spare)}">${versusDue(mustFinish)} <span class="finish">· done ${fmt(finish)}</span></div>
-			<div class="sub">${workGap(spare)}</div>
+			<div class="big" style="color:${colour(spare)}">${versusDue(finishDay)} <span class="finish">· done ${fmt(dateOfWorkingDay(finishDay))}</span></div>
+			<div class="sub">${workGap(spare, daysPerPoint)}</div>
 			<div class="sub">${pointsDone}/${pointsAll} pts done · ${daysUntilDue} working days left</div>
 		</div>
 	</div>`;
 }
 
-function progressRing(fraction) {
+function progressRing(fraction, ringColour) {
 	const r = 48, c = 2 * Math.PI * r;
 	return svg(110, 110, `
 		<circle cx="55" cy="55" r="${r}" fill="none" stroke="var(--faint)" stroke-width="10"/>
-		<circle cx="55" cy="55" r="${r}" fill="none" stroke="var(--epic)" stroke-width="10" stroke-linecap="round"
+		<circle cx="55" cy="55" r="${r}" fill="none" stroke="${ringColour}" stroke-width="10" stroke-linecap="round"
 			stroke-dasharray="${c * fraction} ${c}" transform="rotate(-90 55 55)"/>
 		<text x="55" y="62" text-anchor="middle" fill="var(--text)" font-size="22" font-weight="700">${Math.round(fraction * 100)}%</text>`);
 }
@@ -183,8 +182,17 @@ function burndown(H) {
 }
 
 function stretchSummary() {
-	return `<div class="stretch row"><span class="sub">With stretch goals</span>
-		<span class="pill" style="color:${colour(stretchSpare)}">${versusDue(stretchFinish)} · done ${fmt(dateOfWorkingDay(stretchFinish))}</span></div>`;
+	return `<div class="stretch">
+		<span class="title">With stretch goals</span>
+		${summary({
+			ringColour: "var(--bau)",
+			pointsDone: pointsComplete,
+			pointsAll: pointsAllWithStretch,
+			finishDay: stretchFinish,
+			spare: stretchSpare,
+			daysPerPoint: stretchDaysPerPoint,
+		})}
+	</div>`;
 }
 
 /**
@@ -207,10 +215,12 @@ function forecast(complete) {
 		stretchDays,
 		spare,
 		daysPerPoint: epicDays / sum(must, "points"),
+		stretchDaysPerPoint: (epicDays + stretchDays) / sum(open, "points"),
 		pointsDone,
 		pointsAll: pointsDone + sum(must, "points"),
-		// Stretch goals included, unlike pointsDone.
+		// Stretch goals included, unlike pointsDone and pointsAll.
 		pointsComplete: sum(EPIC.tickets.filter((t) => complete.has(t.status)), "points"),
+		pointsAllWithStretch: sum(EPIC.tickets, "points"),
 		mustFinish: epicDays / capacityPerDay,
 		stretchFinish: (epicDays + stretchDays) / capacityPerDay,
 		stretchSpare: spare - stretchDays,
@@ -323,10 +333,10 @@ function r1(n) {
 }
 
 /**
- * Work there's room for, or work to cut, to finish the must-haves by the due date. Points are at
- * the average days per point of the must-haves left.
+ * Work there's room for, or work to cut, to finish by the due date, with `spareDays` to spare.
+ * Points are at `daysPerPoint`, the average days per point of the work left.
  */
-function workGap(spareDays) {
+function workGap(spareDays, daysPerPoint) {
 	const days = r1(Math.abs(spareDays));
 	if (days === 0) return "no work to spare or cut";
 	if (!daysPerPoint) return spareDays > 0 ? `${days}d of work spare` : `cut ${days}d of work to hit due`;
