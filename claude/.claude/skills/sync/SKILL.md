@@ -57,6 +57,6 @@ Don't change these. List them and ask:
 Keep the reply short:
 
 1. **Applied:** one line per change - `KEY` old → new status, and what moved in Todoist or Obsidian.
-2. **Needs your call:** numbered, so the user can answer "1 yes, 2 no". Give each a suggested action.
+2. **Needs your call:** numbered, so the user can answer "1 yes, 2 no". Give each a suggested action. Leave this section out when there's nothing to ask, rather than saying there's nothing.
 
 If nothing differs, say so in one line.
