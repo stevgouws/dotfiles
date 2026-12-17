@@ -344,9 +344,9 @@ function workGap(spareDays, daysPerPoint) {
 	return `cut ${days}d (${Math.ceil(-spareDays / daysPerPoint)} pts) of work to hit due`;
 }
 
-/** Green from half a day ahead, amber down to two days short, red past that. */
+/** Green when on time or ahead, amber down to two days short, red past that. */
 function colour(spareDays) {
-	if (spareDays >= 0.5) return "var(--good)";
+	if (spareDays >= 0) return "var(--good)";
 	return spareDays > -2 ? "var(--warn)" : "var(--bad)";
 }
 

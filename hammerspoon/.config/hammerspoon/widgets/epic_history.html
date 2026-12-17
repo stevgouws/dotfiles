@@ -302,9 +302,9 @@ function daysOf(count) {
 	return `${count} day${count === 1 ? "" : "s"}`;
 }
 
-/** The same thresholds as the epic widget: green from half a day ahead, amber down to two days short, red past that. */
+/** The same thresholds as the epic widget: green when on time or ahead, amber down to two days short, red past that. */
 function colour(daysAhead) {
-	if (daysAhead >= 0.5) return "var(--good)";
+	if (daysAhead >= 0) return "var(--good)";
 	return daysAhead > -2 ? "var(--warn)" : "var(--bad)";
 }
 
