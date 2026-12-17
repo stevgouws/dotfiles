@@ -251,6 +251,25 @@ Copy in any untracked local config the repo needs to run (see [Repo-specific rul
 
 Check the exact syntax against the package manager's docs before writing an override in npm or Yarn; the table is a starting point.
 
+## Running pnpm 10 in a pnpm 9 repo
+
+fe-ui and speech-ui pin pnpm 9.4.0 in `packageManager`, which has no `minimumReleaseAge`. To resolve with pnpm 10 for one run:
+
+```sh
+npm i --prefix <scratchpad>/pnpm10 pnpm@10
+P10=<scratchpad>/pnpm10/node_modules/pnpm/bin/pnpm.cjs
+npm_config_manage_package_manager_versions=false node $P10 --version   # must print 10.x
+```
+
+- `npx pnpm@10` runs the corepack shim, which is still 9.4.0.
+- Without `manage_package_manager_versions=false`, pnpm 10 switches itself to the `packageManager` version and ignores the age setting without a warning. Check that the output ends with `using pnpm v10…`.
+- Even then, the age limit let through releases under two weeks old (UUI-3236, December 2026), so still check the dates of the new lockfile entries.
+- The next `pnpm install` with 9.4.0 can hang on a prompt to purge `node_modules`. Pass `--config.confirmModulesPurge=false </dev/null`.
+
+**Bumping one transitive package.** When a full update would mostly bring in releases that are too new, e.g. a week after the last pass, update only the vulnerable package: `node $P10 -r update <pkg>@<version> --depth Infinity`. It also rewrites any direct range for that package, e.g. a workspace package's own `vite` 7 to `^8`. Put that `package.json` back, then run `pnpm install` with 9.4.0. That re-resolves the reverted dependency's own dependencies, so pin any that come out too new by adding a temporary override to the version on `main`, installing, then removing it and installing again. The lockfile keeps the pinned version because it still satisfies the range.
+
+A temporary override on the vulnerable package itself, e.g. `"vite@>=8.3.0 <8.3.7"`, doesn't work when the package is only installed as a peer (as `vite` is for `vitest`). pnpm applies it to the peer ranges instead, and the installed version doesn't change.
+
 ## Repo-specific rules
 
 When the user asks how the dependencies are looking, check all four frontend repos, not only the current one:
@@ -270,7 +289,7 @@ pnpm workspace with `app`, `shared`, `test-utils` and `user-guides`.
 - **Local config.** There's no `appconfig.json` in the checkout, so `pnpm build` fails on copying `packages/app/public`. Run `pnpm local:init-app-config-and-dotenv-files` in the worktree first, as CI does.
 - **Checks:** `pnpm lint`, `pnpm -F @speechui/app typecheck`, `pnpm test` and `pnpm build`.
 - **Generated client.** `pnpm -F @speechui/app generate-api-client` reads the live dev spec, so the output can differ from the committed `src/api/speech` in the spec version alone. Compare everything else, then revert the files.
-- **Two-week rule.** The repo's pnpm 9.4.0 has no age limit, so a re-resolve pulls in releases that are too new, often dozens of them. Resolve with pnpm 10 instead, setting `minimumReleaseAge` for that run only, e.g. `--config.minimum-release-age=20160` (it's in minutes), with `@voxsmartltd/*` in `minimumReleaseAgeExclude`. Leave `pnpm-workspace.yaml` unchanged. Then run `pnpm install` with pnpm 9.4.0 so the lockfile stays in its format, and still check the dates of the new lockfile entries.
+- **Two-week rule.** The repo's pnpm 9.4.0 has no age limit, so a re-resolve pulls in releases that are too new, often dozens of them. Resolve with pnpm 10 instead, setting `minimumReleaseAge` for that run only, e.g. `--config.minimum-release-age=20160` (it's in minutes), with `@voxsmartltd/*` in `minimumReleaseAgeExclude`. Leave `pnpm-workspace.yaml` unchanged. Then run `pnpm install` with pnpm 9.4.0 so the lockfile stays in its format, and still check the dates of the new lockfile entries. See [Running pnpm 10 in a pnpm 9 repo](#running-pnpm-10-in-a-pnpm-9-repo).
 - **vitest 5** doesn't pick up jest-dom's matcher types, so typecheck fails on `toBeInTheDocument` and the other jest-dom matchers. Add `packages/app/src/types/vitest.d.ts`, which extends vitest's `Matchers` with `TestingLibraryMatchers` from `@testing-library/jest-dom/matchers`, the same as fe-ui. `user-guides` doesn't need it.
 - **`react-router-dom` 7** is only installed as an optional peer of `@datadog/browser-rum-react`, and a re-resolved lockfile drops it. The app imports Datadog's `react-router-v8` entry, so it isn't needed.
 
@@ -285,7 +304,7 @@ pnpm workspace with `app`, `user-guides` (Docusaurus), `shared`, `test-utils` an
 - **`@easyops-cn/docusaurus-search-local`** is under `pnpm.patchedDependencies`.
 - **jimp loaded with `createRequire`**: `packages/user-guides/src/manual-images/toManualJpeg.ts` loads `jimp` with `createRequire` instead of an import. Docusaurus loads plugins through jiti 1 with `interopDefault`, which hands jimp zod 4's default export (no `z`), so a plain import breaks the docs build with "Cannot read properties of undefined (reading 'object')". Keep it while jimp is on zod 4 and Docusaurus on jiti 1.
 
-**Updating.** Use `pnpm update-packages` instead of `pnpm update -r`: it runs `pnpm -r up` and then Biome over the workspace packages' `package.json` files. Biome leaves the root `package.json` alone, so collapse its `packageExtensions` entries back to one line each by hand.
+**Updating.** Use `pnpm update-packages` instead of `pnpm update -r`: it runs `pnpm -r up` and then Biome over the workspace packages' `package.json` files. Biome leaves the root `package.json` alone, so collapse its `packageExtensions` entries back to one line each by hand. The repo is on pnpm 9.4.0, which has no age limit, so to keep the two-week rule see [Running pnpm 10 in a pnpm 9 repo](#running-pnpm-10-in-a-pnpm-9-repo).
 
 **Released together, keep on one version**: `vitest` and `@vitest/*`; `@tanstack/query-core` and `@tanstack/react-query`; `@datadog/browser-logs`, `@datadog/browser-rum` and `@datadog/browser-rum-react`; every `@docusaurus/*` package.
 
