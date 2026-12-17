@@ -59,4 +59,4 @@ When there's a Jira key and the ticket is in New or To Do, move it to **In Progr
 
 ## 5. Report back
 
-Give the session name, branch and worktree path, say whether the ticket was moved to In Progress, and remind the user they can switch to it with `tmux switch-client -t <name>` or their session picker. Keep it to a few lines.
+Say in one line that the session is started, naming it, and whether the ticket was moved to In Progress. Mention anything that went wrong. Don't explain how to switch to the session: the user knows.
