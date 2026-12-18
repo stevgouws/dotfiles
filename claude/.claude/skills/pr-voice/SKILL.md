@@ -81,7 +81,7 @@ That's for a subtle bug. For a small fix, e.g. a config change, size still wins:
 - Code identifiers, env vars, file names, commands and status values in backticks.
 
 **Optional sections, only when they earn their place.** Use whichever fit:
-- `## Additional Fixes` for unrelated fixes made along the way.
+- `## Additional Fixes` for unrelated fixes made along the way. It goes after the `More details` block, which stays straight under the description because it's part of it.
 - `## Pending` or `## Future improvement` for follow-ups, ideally with a ticket: "I've logged [SRC-2452](url) where we can also ..." or "Follow-up ticket 👉 [SRC-2507](url)".
 - Risks or things reviewers should know go in a `> [!NOTE]` or `> [!WARNING]` callout, not a separate `## Please note` heading. E.g. an accepted risk: what could go wrong, what would actually happen, and why it's acceptable. See **Callouts** for where they go.
 - `## Backwards compatibility` when relevant.
