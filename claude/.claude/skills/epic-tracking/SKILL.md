@@ -53,7 +53,7 @@ depends_on:
 
 Start from `templates/epic-overview.base` and replace `{{EPIC_TAG}}` with the epic's tag and `{{ASSIGNEE}}` with the user's name (`Steven`). The Base only shows tickets with both. Its views:
 
-- **Estimates:** tickets that aren't Done, in work order, with Days pre-AI and Dev days (with AI) columns and sums. Embedded in the epic note's Estimates section with `![[<KEY> - Epic overview.base#Estimates]]`.
+- **Estimates:** tickets that aren't Done or Cancelled, in work order, with Days pre-AI and Dev days (with AI) columns and sums. Embedded in the epic note's Estimates section with `![[<KEY> - Epic overview.base#Estimates]]`.
 - **Work order:** every ticket by `order`, with depends on and needed by.
 - **All tickets**, **By status**, **Not pointed**.
 
@@ -65,7 +65,7 @@ The day columns are formulas that read the scale from Estimation: `file("Estimat
 
 `Estimation.md` holds the scale as flat properties, `pre_ai_<points>` and `with_ai_<points>` for 1, 2, 3, 5 and 8, plus `bau_points_per_week`, and the days off as lists of dates: `bank_holidays` (England and Wales, from gov.uk) and `leave` (one date per day off). Its body shows them with inline Dataview (`= this.with_ai_5`), so the properties are the only place the numbers live. Change the numbers there, never in the Base or the summary. If Estimation doesn't exist yet, copy `templates/Estimation.md` to the vault root and ask the user for their scale.
 
-The Estimates section is the first section of the epic note, straight after the Due callout. It has the Dataview summary first and then the embedded Base view. The summary is from `templates/estimates-summary.md` (replace `{{EPIC_TAG}}` and `{{ASSIGNEE}}`). The summary only counts the user's own tickets that aren't Done. It:
+The Estimates section is the first section of the epic note, straight after the Due callout. It has the Dataview summary first and then the embedded Base view. The summary is from `templates/estimates-summary.md` (replace `{{EPIC_TAG}}` and `{{ASSIGNEE}}`). The summary only counts the user's own tickets that aren't Done or Cancelled. It:
 
 - counts working days (Mon-Fri, less `bank_holidays` and `leave`) from tomorrow until the epic note's `due`
 - adds up the Dev days of the must-haves, and shows the stretch goals' days separately underneath

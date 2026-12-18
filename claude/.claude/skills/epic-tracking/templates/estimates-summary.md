@@ -2,7 +2,7 @@
 const scale = dv.page("Estimation");
 const due = dv.date(dv.current().due);
 // Only my tickets: others on the epic (e.g. QA) aren't in my estimates.
-const tickets = dv.pages("#{{EPIC_TAG}}").where((p) => p.status !== "Done" && p.assignee === "{{ASSIGNEE}}");
+const tickets = dv.pages("#{{EPIC_TAG}}").where((p) => !["Done", "Cancelled"].includes(p.status) && p.assignee === "{{ASSIGNEE}}");
 const mustHaves = tickets.where((p) => !p.stretch);
 const stretchGoals = tickets.where((p) => p.stretch);
 const daysLeft = (prefix, list = mustHaves) =>

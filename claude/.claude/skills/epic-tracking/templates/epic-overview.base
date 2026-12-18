@@ -30,6 +30,7 @@ views:
     filters:
       and:
         - status != "Done"
+        - status != "Cancelled"
     order:
       - file.name
       - status
