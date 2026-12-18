@@ -54,6 +54,8 @@ if (EPIC.error) throw new Error(EPIC.error);
 if (!EPIC.due) throw new Error("The epic note has no due property.");
 // Lua's JSON encoder writes an empty list as {}.
 for (const key of ["tickets", "daysOff"]) if (!Array.isArray(EPIC[key])) EPIC[key] = [];
+// A cancelled ticket is neither work left nor work done.
+EPIC.tickets = EPIC.tickets.filter((t) => t.status !== "Cancelled");
 
 const daysOff = new Set(EPIC.daysOff);
 const due = parseDate(EPIC.due);
