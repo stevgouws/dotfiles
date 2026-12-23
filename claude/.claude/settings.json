@@ -35,6 +35,10 @@
           {
             "type": "command",
             "command": "\"$HOME/.config/scripts/ding\" play"
+          },
+          {
+            "type": "command",
+            "command": "python3 -I \"$HOME/.claude/skills/m/hook.py\""
           }
         ]
       }
@@ -60,6 +64,14 @@
           {
             "type": "command",
             "command": "python3 -I \"$HOME/.claude/skills/big/hook.py\""
+          },
+          {
+            "type": "command",
+            "command": "\"$HOME/.config/scripts/claude-state\" on-prompt"
+          },
+          {
+            "type": "command",
+            "command": "python3 -I \"$HOME/.claude/skills/m/hook.py\""
           }
         ]
       }

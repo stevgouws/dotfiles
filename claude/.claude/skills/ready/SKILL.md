@@ -2,6 +2,7 @@
 name: ready
 description: Mark the current branch's PR ready for review, move its tickets' Todoist tasks to Waiting For and its Jira tickets to Ready for review, and post it to #vs-nexus-prs when the repo is a Nexus repo. Only when the user types /ready.
 disable-model-invocation: true
+allowed-tools: Bash(~/.config/scripts/claude-state:*)
 ---
 
 # Ready for review
@@ -12,6 +13,7 @@ Typing `/ready` is the user's go-ahead for every step, including the Slack post 
 
 - If any check has failed, stop and tell the user which, before doing anything else. Pending checks are fine.
 - If the PR is a draft, `gh pr ready <n>`. If it's already ready, carry on.
+- Run `~/.config/scripts/claude-state set w-review 'PR #<n>'`, so the tmux session picker and status bar show this session as awaiting review.
 
 ## 2. Todoist
 
