@@ -1,188 +1,36 @@
 #!/usr/bin/env sh
 
+# The session picker: lists the sessions with fzf and switches to the chosen one.
+#
 # Usage: session-switcher <current session> <columns inside the popup>
 #
 # Every command started here delays the picker, so the script takes what
 # session-switcher-popup already knows instead of asking tmux again.
-current=$1
-# fzf keeps 2 columns on the left for its pointer and 1 on the right.
-width=$(($2 - 3))
+#
+# session-switcher-list prints the list and explains the markers. fzf replaces the list each time it
+# has finished loading, which turns the spinner and picks up when a Claude starts, stops or gets blocked.
+export PICKER_CURRENT="$1" PICKER_COLUMNS="$2"
+export PICKER_LIST="${0%/*}/session-switcher-list"
 
-# Each line is "<session name><tab><what fzf shows><tab><notes>". fzf lists only
-# the middle part, shows the highlighted session's full notes at the bottom, and
-# returns the whole line, so the name can be cut off again afterwards.
-#
-# Sessions with a window that has a pending alert get a marker on the right. A bold exclamation
-# mark is a bell. On its own it's from Claude's window, which is nearly always the one that rang, and
-# "! 1" is from window 1. A Claude that's blocked shows only its question mark, since the bell is about
-# the same thing. Activity and silence show as e.g. "● 2~", which means window 2 has been quiet past
-# its monitor-silence limit.
-# Before that marker comes what each Claude window is waiting on, if anything:
-# its note, shortened to fit, and a glyph in the colour for whose move it is -
-# see ~/.config/scripts/claude-state.
-# Three dots at the far right mean Claude is working in that session right now. Claude
-# Code keeps a file per running Claude in ~/.claude/sessions with its tmux pane and
-# whether it's busy. The picker reads them once, when it opens.
-# A bold question mark on the right means Claude is blocked on a permission prompt or a question.
-# Sessions with a bell are listed first, then those where
-# it's the user's turn, including a question mark. Within each group, the session attached most recently
-# comes first, and one that has never been attached goes by when it was created.
-#
-# The current session isn't in the list, since switching to it does nothing.
-# Its name is in the popup's title instead - see session-switcher-popup.
-#
-# Mirror sessions are left out, e.g. one made with `tmux new -t fe-ui -s mirror`
-# to show the same windows in a second terminal. tmux names the group after the
-# session it was made from, so the session whose name matches its group stays
-# in the list.
 while IFS='|' read -r group colour; do
-  case $group in
-    your-turn) your_turn_colour=$colour ;;
-    claude) claude_colour=$colour && break ;;
-  esac
+  [ "$group" = your-turn ] && your_turn_colour=$colour && break
 done <"$HOME/.config/scripts/claude-state"
-# "#e9bf4f" -> "233;191;79", the form a terminal colour code takes.
-hex_to_rgb() {
-  hex=${1#\#}
-  green_blue=${hex#??}
-  printf '%d;%d;%d' "0x${hex%????}" "0x${green_blue%??}" "0x${green_blue#??}"
-}
 
-session=$(tmux list-sessions -F "#{session_name}	#{session_alerts}	#{session_grouped}	#{session_group}	#{session_last_attached}	#{session_created}	#{W:#{P:#{?#{==:#{pane_current_command},claude},#{window_index}:#{pane_id} ,}}}	#{W:#{?@claude_state_glyph,#{@claude_state_rgb}	#{@claude_state_glyph}	#{@claude_state_group}	#{@claude_state_note}	,}}" |
-  LC_ALL=C awk -F '\t' -v width="$width" -v current="$current" \
-    -v your_turn_rgb="$(hex_to_rgb "$your_turn_colour")" -v claude_rgb="$(hex_to_rgb "$claude_colour")" '
-  # awk counts bytes, but a character like "é" or a glyph is several bytes and
-  # one column wide. Every byte after the first in such a character is between
-  # \200 and \277, so skipping those counts characters.
-  function columns(text) {
-    gsub(/[\200-\277]/, "", text)
-    return length(text)
-  }
-  function shorten(text, max,   i, seen) {
-    if (columns(text) <= max) return text
-    if (max < 4) return ""
-    for (i = 1; i <= length(text); i++) {
-      if (substr(text, i, 1) !~ /[\200-\277]/ && ++seen == max) break
-    }
-    return substr(text, 1, i - 1) "…"
-  }
-  # Returns the value of a text or number field in a single line of JSON.
-  function json_field(json, key,   value) {
-    if (!match(json, "\"" key "\":\"?[^\",}]*")) return ""
-    value = substr(json, RSTART, RLENGTH)
-    sub(/^"[^"]*":"?/, "", value)
-    return value
-  }
-  # A Claude that crashed leaves its file behind, so when several files name the
-  # same pane, only the one that started last counts.
-  function read_claude_status(file,   json, pane, started) {
-    if ((getline json < file) > 0) {
-      pane = json_field(json, "tmux")
-      sub(/^.*%/, "%", pane)
-      started = json_field(json, "startedAt") + 0
-      if (pane != "" && started >= latest_start[pane]) {
-        latest_start[pane] = started
-        status[pane] = json_field(json, "status")
-      }
-    }
-    close(file)
-  }
-  # Fills bell_marker and other_marker from the alerts tmux lists for a session, e.g. "1#,3!".
-  function read_alerts(alerts,   list, count, i, window, claude_rang, bell_windows, others) {
-    count = split(alerts, list, ",")
-    for (i = 1; i <= count; i++) {
-      window = list[i]
-      sub(/[^0-9].*$/, "", window)
-      if (index(list[i], "!")) {
-        if (!(window in claude_windows)) bell_windows = bell_windows " " window
-        else if (!(window in blocked_windows)) claude_rang = 1
-      }
-      sub(/!/, "", list[i])
-      if (list[i] != window) others = others (others != "" ? "," : "") list[i]
-    }
-    # md-exclamation_thick from the Nerd Font, written as UTF-8 bytes.
-    bell_marker = (claude_rang || bell_windows != "") ? "\363\261\210\270" bell_windows : ""
-    other_marker = (others != "") ? "● " others : ""
-  }
-  # The files are read here and taken off the argument list, so that awk carries on
-  # with the piped sessions, and a file that has just gone is skipped, not an error.
-  BEGIN {
-    for (arg = 1; arg < ARGC; arg++) {
-      read_claude_status(ARGV[arg])
-      delete ARGV[arg]
-    }
-  }
-  {
-    if ($1 == current) next
-    if ($3 == "1" && $1 != $4) next
-    last_used = ($5 != "") ? $5 : $6
+sessions=$("$PICKER_LIST" "$PICKER_CURRENT" "$PICKER_COLUMNS")
+# Keeps every session on its row while the picker is open. Otherwise one that gets blocked would jump
+# to the top, and Enter could open the wrong session.
+SESSION_ORDER=$(printf '%s\n' "$sessions" | cut -f1)
+export SESSION_ORDER
 
-    name_width = columns($1)
-    pane_count = split($7, panes, " ")
-    working = 0; needs_answer = 0
-    split("", claude_windows); split("", blocked_windows)
-    for (i = 1; i <= pane_count; i++) {
-      split(panes[i], window_and_pane, ":")
-      claude_windows[window_and_pane[1]] = 1
-      if (status[window_and_pane[2]] == "busy") working = 1
-      if (status[window_and_pane[2]] == "waiting") {
-        needs_answer = 1
-        blocked_windows[window_and_pane[1]] = 1
-      }
-    }
-    read_alerts($2)
-    alert = bell_marker (bell_marker != "" && other_marker != "" ? " " : "") other_marker
-    # Each Claude state is 4 fields, from field 8: colour, glyph, group and note.
-    states = int((NF - 7) / 4)
-    your_turn = needs_answer
-    # The space each note can take: what the name, the alert and the glyphs leave
-    # over, with 2 columns after the name and 1 on each side of a glyph.
-    note_width = states ? int((width - name_width - 2 - (alert != "" ? columns(alert) + 1 : 0) - (needs_answer ? 2 : 0) - (working ? 2 : 0)) / states) - 3 : 0
-    right = ""; right_width = 0; notes = ""
-    if (needs_answer) {
-      # fa-question from the Nerd Font, written as UTF-8 bytes.
-      right = "\033[38;2;" your_turn_rgb "m\357\204\250\033[0m"
-      right_width = 1
-    }
-    for (i = 0; i < states; i++) {
-      field = 8 + i * 4
-      if ($(field + 2) == "your-turn") your_turn = 1
-      note = $(field + 3)
-      if (note != "") notes = notes (notes != "" ? " · " : "") note
-      if (right != "") { right = right " "; right_width++ }
-      short_note = shorten(note, note_width)
-      if (short_note != "") {
-        right = right "\033[2m" short_note "\033[0m "
-        right_width += columns(short_note) + 1
-      }
-      right = right "\033[38;2;" $field "m" $(field + 1) "\033[0m"
-      right_width++
-    }
-    if (alert != "") {
-      if (right != "") { right = right " "; right_width++ }
-      if (bell_marker != "") right = right "\033[38;2;" claude_rgb "m" bell_marker "\033[0m" substr(alert, length(bell_marker) + 1)
-      else right = right alert
-      right_width += columns(alert)
-    }
+# {4} is the spinner frame that's showing. It's empty when nothing is working, and then once a second is enough.
+refresh='frame={4}
+if [ -n "$frame" ]; then sleep 0.1; else sleep 1; fi
+"$PICKER_LIST" "$PICKER_CURRENT" "$PICKER_COLUMNS" $(((${frame:-0} + 1) % 10))'
 
-    if (working) {
-      if (right != "") { right = right " "; right_width++ }
-      # md-dots_horizontal from the Nerd Font, written as UTF-8 bytes.
-      right = right "\033[38;2;" claude_rgb "m\363\260\207\230\033[0m"
-      right_width++
-    }
-
-    if (right == "") line = $1 "\t" $1 "\t"
-    else {
-      gap = width - name_width - right_width
-      if (gap < 1) gap = 1
-      line = sprintf("%s\t%s%" gap "s%s\t%s", $1, $1, "", right, notes)
-    }
-    rank = index($2, "!") ? 0 : (your_turn ? 1 : 2)
-    print rank "\t" last_used "\t" line
-  }' "$HOME"/.claude/sessions/*.json |
-  sort -t "$(printf '\t')" -k1,1n -k2,2nr |
-  cut -f3- |
-  fzf --ansi --color "pointer:$your_turn_colour" --layout=reverse --bind enter:accept-non-empty --delimiter '\t' --with-nth 2 \
+# fzf turns a loading spinner of its own next to the count, and has no option to leave it out. Giving it
+# the terminal's background colour, from alacritty.toml, hides it.
+session=$(printf '%s\n' "$sessions" |
+  SHELL=/bin/sh fzf --ansi --color "pointer:$your_turn_colour,spinner:#1a1a19" --layout=reverse --bind enter:accept-non-empty --delimiter '\t' --with-nth 2 \
+    --bind "load:reload-sync:$refresh" \
     --preview 'printf "%s\n" {3}' --preview-window 'down,2,border-top,wrap,noinfo') || exit 0
 tmux switch-client -t "=${session%%	*}"

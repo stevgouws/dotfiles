@@ -9,7 +9,7 @@
 
 client=$1
 session=$2
-width=35
+width=37
 
 label=" $session "
 # The border's two corners take a column each.
