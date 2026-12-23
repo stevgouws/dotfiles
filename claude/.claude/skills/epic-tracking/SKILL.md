@@ -109,6 +109,7 @@ Things that only apply to one epic. Check here before syncing or changing that e
 
 ### UUI-2582 - New VSP UI - Communications Page
 
-- Tag `new-vsp-ui`, Base `tickets/UUI-2582 - Epic overview.base`, due 20 Dec 2026.
+- Tag `new-vsp-ui`, Base `tickets/UUI-2582 - Epic overview.base`, Phase I due 20 Dec 2026 (met).
+- Phase II (epic UUI-3010) shares the tag and the Base. Its notes have `phase: 2` and an `epic` link to UUI-3010; notes without `phase` are Phase I. The Base has a Phase column and a Phase 2 view. The epic note's `due` is 2026-12-24, the target Steven set on 2026-12-21; Phase II is actually due 8 Jan 2027.
 - UUI-2607 (QA parity check and usability retest) is done by Mans, so its note has `assignee: Mans` and it's not in the user's estimates. It's unassigned in Jira for now, so keep `Mans` when syncing.
 - Stretch goals: from 2026-11-23, everything from UUI-2590 onwards in the work order (`stretch: true`). #Stu will move some of these to phase 2. Keep them in the notes until they leave the epic in Jira.
