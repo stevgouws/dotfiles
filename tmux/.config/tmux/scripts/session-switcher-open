@@ -1,0 +1,39 @@
+#!/usr/bin/env sh
+
+# Opens something for a session from the session picker, while the picker stays usable.
+#
+# Usage: session-switcher-open <session> pr|jira|todoist
+#
+# Looking it up can take a few seconds. Until it's done, a file in PICKER_STATE tells
+# session-switcher-list to show a spinner next to the session. When it fails, session-switcher-hints
+# shows the error at the bottom for a few seconds.
+session=$1
+[ -n "$session" ] || exit 0
+
+opening="$PICKER_STATE/opening.$$"
+message="$PICKER_STATE/message"
+rm -f "$message"
+printf '%s\n' "$session" >"$opening"
+
+# The rest runs in the background. The file above is written first, so the spinner is there on the next reload.
+{
+  # Closing the picker shouldn't stop it.
+  trap '' HUP
+  case $2 in
+    pr) error=$("${0%/*}/session-switcher-pr" "$session" 2>&1 >/dev/null) ;;
+    *) error=$("${0%/*}/session-switcher-ticket" "$session" "$2" 2>&1 >/dev/null) ;;
+  esac
+  failed=$?
+
+  # The picker removes the folder when it closes.
+  [ -d "$PICKER_STATE" ] || exit 0
+  if [ "$failed" -ne 0 ]; then
+    # On one line, so the picker can read it in one go.
+    printf '%s\t%s\n' "$session" "$(printf '%s' "$error" | tr '\n\t' '  ')" >"$message"
+  fi
+  rm -f "$opening"
+  if [ "$failed" -ne 0 ]; then
+    sleep 5
+    rm -f "$message"
+  fi
+} >/dev/null 2>&1 &

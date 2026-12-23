@@ -1,0 +1,70 @@
+#!/usr/bin/env sh
+
+# Finds each session's Jira ticket and pull request, for the hints at the bottom of the session picker.
+#
+# Usage: session-switcher-links <file to write>
+#
+# Asking GitHub takes a second or so, so session-switcher runs this in the background and shows the
+# last known answers until it's done. Each line is "<session><tab><branch><tab><ticket><tab><PR>", with
+# "-" for an empty field. PR is the number, "none", or "-" when it isn't known yet.
+links=$1
+tab=$(printf '\t')
+
+main() {
+  mkdir -p "${links%/*}"
+  results=$(mktemp -d) || exit 1
+  trap 'rm -rf "$results"' EXIT
+  # Opening the picker again within a minute reuses what GitHub said, unless the branch has changed.
+  checked_recently=$(find "$links.checked" -mmin -1 2>/dev/null)
+
+  tmux list-sessions -F "#{session_name}$tab#{session_path}" >"$results/sessions"
+  while IFS=$tab read -r session folder; do
+    branch=$(git -C "$folder" branch --show-current 2>/dev/null)
+    ticket=$(printf '%s\n' "$branch" | grep -Eo '[A-Z][A-Z0-9]+-[0-9]+' | head -n 1)
+    printf '%s\t%s\t%s\t%s\n' "$session" "${branch:--}" "${ticket:--}" "$(known_pr "$session" "$branch")"
+  done <"$results/sessions" >"$results/links"
+  publish "$results/links"
+
+  # The two files list the same sessions in the same order.
+  number=0
+  while IFS=$tab read -r session branch ticket pr <&3 && IFS=$tab read -r _ folder <&4; do
+    number=$((number + 1))
+    {
+      if [ "$branch" = - ]; then
+        pr=none
+      elif [ -z "$checked_recently" ] || [ "$pr" = - ]; then
+        pr=$(find_pr "$folder" "$pr")
+      fi
+      printf '%s\t%s\t%s\t%s\n' "$session" "$branch" "$ticket" "$pr" >"$results/$(printf '%03d' "$number").line"
+    } &
+  done 3<"$results/links" 4<"$results/sessions"
+  wait
+  cat "$results"/*.line >"$results/links"
+  publish "$results/links"
+  [ -n "$checked_recently" ] || touch "$links.checked"
+}
+
+# The PR from last time, as long as the session is still on the same branch.
+known_pr() {
+  pr=$(awk -F '\t' -v session="$1" -v branch="$2" '$1 == session && $2 == branch { print $4 }' "$links" 2>/dev/null)
+  printf '%s' "${pr:--}"
+}
+
+# Prints the PR number for the folder's branch, or "none". Keeps the last known answer when GitHub can't be reached.
+find_pr() {
+  if answer=$(cd "$1" && gh pr view --json number --jq .number 2>&1); then
+    printf '%s' "$answer"
+  else
+    case $answer in
+      *"no pull requests found"* | *"no git remotes"*) printf none ;;
+      *) printf '%s' "$2" ;;
+    esac
+  fi
+}
+
+# Swaps the file in one go, so the picker never reads half of it.
+publish() {
+  cp "$1" "$links.$$" && mv "$links.$$" "$links"
+}
+
+main

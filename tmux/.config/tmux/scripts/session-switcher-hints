@@ -1,0 +1,73 @@
+#!/usr/bin/env sh
+
+# Prints the 3 lines at the bottom of the session picker: the keys, then the highlighted session's notes.
+# Keys that open something show what they'd open, and are greyed out when there's nothing to open.
+#
+# Usage: session-switcher-hints <session> <notes> <file from session-switcher-links>
+#
+# fzf runs this up to 10 times a second, so it only uses what's built into the shell.
+tab='	'
+mint='\033[1;38;2;148;211;189m' red='\033[1;38;2;255;112;106m'
+text='\033[0;38;2;174;166;147m' off='\033[0;38;2;95;92;84m' reset='\033[0m'
+# Lines the hints up with the session names above.
+indent='    '
+
+if [ "$FZF_INPUT_STATE" != hidden ]; then
+  printf "$indent${mint}enter$text switch   ${mint}esc$text back$reset\n"
+  exit
+fi
+
+# Empty means not looked up yet, e.g. for a session created since.
+ticket= pr=
+while IFS=$tab read -r session _ session_ticket session_pr; do
+  [ "$session" = "$1" ] && ticket=$session_ticket pr=$session_pr && break
+done 2>/dev/null <"$3"
+
+# A note like "PR #323" would only repeat the number next to the p key.
+notes=$2
+noted_pr=${notes#PR #}
+case $noted_pr in
+  "$notes" | *[!0-9]*) ;;
+  *)
+    case $pr in '' | -) pr=$noted_pr ;; esac
+    [ "$pr" = "$noted_pr" ] && notes=
+    ;;
+esac
+
+case $pr in
+  none) p_key=$off p_text=$off p_label=- ;;
+  '' | -) p_key=$mint p_text=$text p_label=PR ;;
+  *) p_key=$mint p_text=$text p_label="#$pr" ;;
+esac
+if [ "$ticket" = - ]; then
+  t_key=$off t_text=$off
+else
+  t_key=$mint t_text=$text ticket=${ticket:-Jira}
+fi
+
+printf "$indent${p_key}p$p_text %-5s ${t_key}b$t_text %-9s ${t_key}t$t_text Todoist$reset\n" "$p_label" "$ticket"
+note_colour=$text
+# What went wrong when a key couldn't open anything shows in place of the note.
+while IFS=$tab read -r session message; do
+  [ "$session" = "$1" ] && notes=$message note_colour='\033[0;38;2;255;112;106m'
+done 2>/dev/null <"$PICKER_STATE/message"
+
+# A note too long for one line takes over this line as well.
+if [ "${#notes}" -le 30 ]; then
+  printf "$indent${mint}i$text %-5s ${red}x$text %-9s ${red}X$text retire$reset\n" find kill
+  printf "$indent$note_colour%s$reset\n" "$notes"
+  exit
+fi
+
+# Splits the note into words, without treating a * in it as a file pattern.
+set -f
+line=
+for word in $notes; do
+  if [ -n "$line" ] && [ $((${#line} + 1 + ${#word})) -gt 30 ]; then
+    printf "$indent$note_colour%s$reset\n" "$line"
+    line=$word
+  else
+    line=${line:+$line }$word
+  fi
+done
+printf "$indent$note_colour%s$reset\n" "$line"

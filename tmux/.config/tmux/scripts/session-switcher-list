@@ -28,13 +28,15 @@ width=$(($2 - 5))
 # A spinner to the left of the name means Claude is working in that session right now. Its space is
 # there even when it's empty, so the names line up. Claude Code keeps a file per running Claude in
 # ~/.claude/sessions with its tmux pane and whether it's busy.
+# The same spinner in purple means the picker is opening something for that session, e.g. looking up its
+# Todoist task - see session-switcher-open.
 # A bold question mark on the right means Claude is blocked on a permission prompt or a question.
 # Sessions with a bell are listed first, then those where
 # it's the user's turn, including a question mark. Within each group, the session attached most recently
 # comes first, and one that has never been attached goes by when it was created.
 #
-# The current session isn't in the list, since switching to it does nothing.
-# Its name is in the popup's title instead - see session-switcher-popup.
+# The current session comes first, in the colour of the popup's title. Switching to it does nothing, but
+# the picker's other keys work on it too.
 #
 # Mirror sessions are left out, e.g. one made with `tmux new -t fe-ui -s mirror`
 # to show the same windows in a second terminal. tmux names the group after the
@@ -46,6 +48,14 @@ while IFS='|' read -r group colour; do
     claude) claude_colour=$colour && break ;;
   esac
 done <"$HOME/.config/scripts/claude-state"
+# The sessions that something is being opened for, one per line.
+OPENING=
+for file in "$PICKER_STATE"/opening.*; do
+  [ -f "$file" ] && read -r name <"$file" && OPENING="$OPENING$name
+"
+done 2>/dev/null
+export OPENING
+
 # "#e9bf4f" -> "233;191;79", the form a terminal colour code takes.
 hex_to_rgb() {
   hex=${1#\#}
@@ -114,6 +124,8 @@ tmux list-sessions -F "#{session_name}	#{session_alerts}	#{session_grouped}	#{se
   BEGIN {
     order_count = split(ENVIRON["SESSION_ORDER"], order, "\n")
     for (i = 1; i <= order_count; i++) position[order[i]] = i
+    opening_count = split(ENVIRON["OPENING"], names, "\n")
+    for (i = 1; i <= opening_count; i++) if (names[i] != "") opening[names[i]] = 1
     # The braille spinner characters, written as UTF-8 bytes.
     split("\240\213 \240\231 \240\271 \240\270 \240\274 \240\264 \240\246 \240\247 \240\207 \240\217", spinner, " ")
     for (arg = 1; arg < ARGC; arg++) {
@@ -122,8 +134,8 @@ tmux list-sessions -F "#{session_name}	#{session_alerts}	#{session_grouped}	#{se
     }
   }
   {
-    if ($1 == current) next
-    if ($3 == "1" && $1 != $4) next
+    is_current = ($1 == current)
+    if (!is_current && $3 == "1" && $1 != $4) next
     last_used = ($5 != "") ? $5 : $6
 
     # The spinner to the left of the name takes 2 columns, with the space after it.
@@ -175,15 +187,19 @@ tmux list-sessions -F "#{session_name}	#{session_alerts}	#{session_grouped}	#{se
       right_width += columns(alert)
     }
 
-    left = working ? "\033[38;2;" claude_rgb "m\342" spinner[frame + 1] "\033[0m " : "  "
-    if (right == "") line = $1 "\t" left $1 "\t"
+    spinner_rgb = ($1 in opening) ? "170;152;214" : claude_rgb
+    if ($1 in opening) working = 1
+    left = working ? "\033[38;2;" spinner_rgb "m\342" spinner[frame + 1] "\033[0m " : "  "
+    name = is_current ? "\033[38;2;148;211;189m" $1 "\033[0m" : $1
+    if (right == "") line = $1 "\t" left name "\t"
     else {
       gap = width - name_width - right_width
       if (gap < 1) gap = 1
-      line = sprintf("%s\t%s%s%" gap "s%s\t%s", $1, left, $1, "", right, notes)
+      line = sprintf("%s\t%s%s%" gap "s%s\t%s", $1, left, name, "", right, notes)
     }
     if (working) any_working = 1
-    if (!order_count) rank = index($2, "!") ? 0 : (your_turn ? 1 : 2)
+    if (is_current) rank = -1
+    else if (!order_count) rank = index($2, "!") ? 0 : (your_turn ? 1 : 2)
     else rank = ($1 in position) ? position[$1] : order_count + 1
     lines[++line_count] = rank "\t" last_used "\t" line
   }

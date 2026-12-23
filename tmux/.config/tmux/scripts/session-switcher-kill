@@ -1,0 +1,30 @@
+#!/usr/bin/env sh
+
+# Asks for confirmation, then kills the given session. Any key other than y cancels.
+#
+# Usage: session-switcher-kill <session>
+
+session=$1
+# tmux falls back to the current session when the name is empty.
+[ -n "$session" ] || exit 0
+
+clear_screen='\033[H\033[2J'
+printf "${clear_screen}Kill %s? (y/n) " "$session"
+terminal_settings=$(stty -g 2>/dev/null)
+# On macOS, stty warns when fzf's output is captured, though the settings still apply.
+trap 'stty "$terminal_settings" 2>/dev/null' EXIT
+trap 'exit 1' INT TERM
+# Reads a single key, without waiting for Enter.
+stty -icanon -echo min 1 time 0 2>/dev/null
+key=$(dd bs=1 count=1 2>/dev/null)
+
+case $key in
+  y | Y)
+    # tmux can close a terminal's connection along with the session it's showing, so move those to their
+    # previous session first.
+    tmux list-clients -t "=$session" -F '#{client_name}' | while read -r client; do
+      tmux switch-client -c "$client" -l 2>/dev/null || tmux switch-client -c "$client" -n
+    done
+    tmux kill-session -t "=$session"
+    ;;
+esac

@@ -1,0 +1,66 @@
+#!/usr/bin/env sh
+
+# Opens the ticket named in the given session's git branch, e.g. UUI-3258 for
+# fix/UUI-3258-saved-search-validation-errors. Jira opens in Chrome. Todoist opens in its app, on
+# the task that mentions the ticket. With no match or several, it opens a search for the ticket instead.
+#
+# Finding the task needs a Todoist API token in the Keychain, and without one it always opens the search.
+# The token is in Todoist's Settings > Integrations > Developer. This asks for it and saves it:
+#   security add-generic-password -s todoist-api -a "$USER" -w
+#
+# Usage: session-switcher-ticket <session> jira|todoist
+
+main() {
+  folder=$(tmux display-message -p -t "=$1:" '#{session_path}')
+  # Without this, git would look in the current folder when the session is gone.
+  if [ -z "$folder" ]; then
+    echo "No tmux session called '$1'" >&2
+    exit 1
+  fi
+
+  branch=$(git -C "$folder" branch --show-current) || exit 1
+  ticket=$(printf '%s\n' "$branch" | grep -Eo '[A-Z][A-Z0-9]+-[0-9]+' | head -n 1)
+  if [ -z "$ticket" ]; then
+    echo "No ticket number in branch \"$branch\"" >&2
+    exit 1
+  fi
+
+  case $2 in
+    jira) open -a "Google Chrome" "https://voxsmart.atlassian.net/browse/$ticket" ;;
+    todoist) open_in_todoist ;;
+    *)
+      echo "Usage: session-switcher-ticket <session> jira|todoist" >&2
+      exit 1
+      ;;
+  esac
+}
+
+open_in_todoist() {
+  token=$(security find-generic-password -s todoist-api -w 2>/dev/null)
+  if [ -n "$token" ]; then
+    ids=$(matching_task_ids) || exit 1
+  fi
+
+  if [ "$(printf '%s' "$ids" | grep -c .)" -eq 1 ]; then
+    open "todoist://task?id=$ids"
+  else
+    open "todoist://search?query=$ticket"
+  fi
+}
+
+# Prints the ID of each open task with the ticket number in its name or description, one per line.
+matching_task_ids() {
+  cursor=
+  while :; do
+    # The token goes in through stdin because other programs can see a command's arguments.
+    page=$(printf 'Authorization: Bearer %s\n' "$token" |
+      curl -sS --fail --max-time 10 -H @- --get ${cursor:+--data-urlencode "cursor=$cursor"} \
+        "https://api.todoist.com/api/v1/tasks?limit=200") || return 1
+    printf '%s' "$page" | jq -r --arg ticket "$ticket" \
+      '.results[] | select("\(.content) \(.description)" | test("\\b\($ticket)\\b")) | .id' || return 1
+    cursor=$(printf '%s' "$page" | jq -r '.next_cursor // empty')
+    [ -n "$cursor" ] || return 0
+  done
+}
+
+main "$@"

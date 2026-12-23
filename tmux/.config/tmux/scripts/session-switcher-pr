@@ -1,0 +1,16 @@
+#!/usr/bin/env sh
+
+# Opens the pull request for the branch checked out in the given session's folder, in Chrome.
+#
+# Usage: session-switcher-pr <session>
+
+folder=$(tmux display-message -p -t "=$1:" '#{session_path}')
+# Without this, cd would go to the home folder when the session is gone.
+if [ -z "$folder" ]; then
+  echo "No tmux session called '$1'" >&2
+  exit 1
+fi
+
+cd "$folder" || exit 1
+url=$(gh pr view --json url --jq .url) || exit 1
+open -a "Google Chrome" "$url"
