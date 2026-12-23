@@ -1,19 +1,57 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-dir=$(basename "$PWD")
+usage() {
+  cat <<'EOF'
+Usage: retire [<session>]
 
-a=$((RANDOM % 8 + 2))
-b=$((RANDOM % 8 + 2))
-echo "Retiring '$dir'."
-read -rp "$a + $b = ? " answer
+Removes a git worktree, closes its VS Code window and kills its tmux session.
+Asks for the answer to a sum first. Stops if the worktree has uncommitted changes.
 
-if [ "$answer" != "$((a + b))" ]; then
-  echo "Wrong answer, not retiring '$dir'"
+  <session>   tmux session to retire (default: the current folder's worktree and
+              the session with the same name)
+  -h, --help  show this help
+EOF
+}
+
+case "${1-}" in
+  -h | --help)
+    usage
+    exit 0
+    ;;
+esac
+
+if [[ $# -gt 1 || ( $# -eq 1 && -z "$1" ) ]]; then
+  usage >&2
   exit 1
 fi
 
-git worktree remove "$dir"
+if [[ $# -eq 1 ]]; then
+  session=$1
+  if ! tmux has-session -t "=$session" 2>/dev/null; then
+    echo "No tmux session called '$session'" >&2
+    exit 1
+  fi
+  folder=$(tmux display-message -p -t "=$session:" '#{session_path}')
+  # A session can start in a subfolder of its worktree.
+  worktree=$(git -C "$folder" rev-parse --show-toplevel)
+else
+  session=$(basename "$PWD")
+  worktree=$PWD
+fi
+dir=$(basename "$worktree")
+
+a=$((RANDOM % 8 + 2))
+b=$((RANDOM % 8 + 2))
+echo "Retiring '$session'."
+read -rp "$a + $b = ? " answer
+
+if [ "$answer" != "$((a + b))" ]; then
+  echo "Wrong answer, not retiring '$session'"
+  exit 1
+fi
+
+git -C "$worktree" worktree remove "$worktree"
 
 osascript - "$dir" <<'APPLESCRIPT' || true
 on run argv
@@ -32,5 +70,11 @@ on run argv
 end run
 APPLESCRIPT
 
-tmux switch-client -t dotfiles
-tmux kill-session -t "$dir"
+if [[ $# -eq 0 ]]; then
+  tmux switch-client -t dotfiles
+fi
+# tmux can close a terminal's connection along with the session it's showing, so move those away first.
+tmux list-clients -t "=$session" -F '#{client_name}' | while read -r client; do
+  tmux switch-client -c "$client" -t "=dotfiles"
+done
+tmux kill-session -t "=$session"
