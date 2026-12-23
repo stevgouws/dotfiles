@@ -29,7 +29,15 @@ If a ticket has no task, log one in Waiting For as the `todoist` skill describes
 
 If the PR carries only part of a ticket's work, e.g. a prep PR split out ahead of the main one, don't touch the ticket's task. Move the PR's own task instead, or add one, as described under "Separate PRs for part of a ticket" in the `todoist` skill. Skip that ticket in the Jira step too, and say why.
 
+If the PR title has no ticket key, e.g. `fix(adhoc): …` or `feat(): …`, the PR still gets a task. Look in Deep Work and Waiting For for one that links the PR or is clearly for the same work, and update it as above. If there isn't one, add it to Waiting For:
+
+- **Name:** the PR title without its `type(scope):` prefix.
+- **Description:** the PR link, e.g. `[#1225](<pr url>)`.
+- **Label:** `review`. **Priority:** `p4`. **Due:** today.
+
 ## 3. Jira
+
+If the PR title has no ticket key, skip this step and say so.
 
 For each ticket key in the PR title, move the ticket to **Ready for review**, following the `jira-tickets` skill: get the transitions with `listJiraIssueTransitions` (through `executeRead`) and use the one whose target status is "Ready for review" (on UUI it's id `121`, named "Ready for Review"). Skip a ticket that's already in a review status or past it, e.g. Ready for Testing or Done, and say so.
 
@@ -54,4 +62,4 @@ Use the name the user calls the repo by (`fe-ui` for `vs-fe-unified-ui-svc`), or
 
 ## Reply
 
-One line per step: the PR link, which Todoist tasks moved, which Jira tickets moved, and the Slack message link, or the message to paste for a non-Nexus repo.
+One line per step: the PR link, which Todoist tasks moved or were added, which Jira tickets moved, and the Slack message link, or the message to paste for a non-Nexus repo.
