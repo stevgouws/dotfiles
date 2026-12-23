@@ -2,7 +2,7 @@
 # Act on every Claude Code session running in tmux at once. See `clod --help`.
 set -euo pipefail
 
-usage="Usage: clod --restart | --tui classic|fullscreen | --help"
+usage="Usage: clod --restart | --resume | --tui classic|fullscreen | --help"
 
 main() {
   case "${1:-}" in
@@ -10,11 +10,17 @@ main() {
       print_help
       ;;
     --restart)
+      check_claude_opens
       for_each_other_claude_pane restart_pane
+      ;;
+    --resume)
+      check_claude_opens
+      resume_killed_panes
       ;;
     --tui)
       local mode="${2:-}"
       [[ "$mode" == classic || "$mode" == fullscreen ]] || fail "$usage"
+      check_claude_opens
       save_tui_setting "$mode"
       for_each_other_claude_pane restart_pane
       if [[ -n "${TMUX_PANE:-}" ]] && is_claude_pane "$TMUX_PANE"; then
@@ -31,12 +37,16 @@ print_help() {
   cat <<EOF
 $usage
 
-Act on every Claude Code session running in tmux at once. Skips the pane it's
-run from, so it's safe to run from inside a Claude session.
+Act on every Claude Code session running in tmux at once. --restart and --tui
+skip the pane they're run from, so they're safe to run from inside a Claude
+session.
 
 Options:
   --restart          Restart each session and resume the same conversation,
                      e.g. to pick up a settings change.
+  --resume           Resume the sessions that didn't come back after a restart
+                     because macOS killed Claude as it opened ("zsh: killed
+                     claude --resume ..."). Leaves sessions you closed alone.
   --tui <mode>       Switch every session to the classic or fullscreen renderer,
                      as /tui <mode> would: saves the tui setting in
                      ~/.claude/settings.json, then restarts each session as
@@ -46,7 +56,50 @@ Options:
 A session that's busy is restarted once it finishes, waiting up to an hour.
 Restarting types /exit into each session's prompt, so a session with a
 half-typed prompt doesn't exit and is reported as skipped.
+
+After an update, macOS asks whether to open the new version of Claude. Each
+option triggers that question first, and stops without touching any session if
+Claude can't open.
 EOF
+}
+
+# After an update, macOS kills Claude as it opens until the "downloaded from the internet" question
+# is answered. Opening it once here asks that question before any session is closed.
+check_claude_opens() {
+  claude --version >/dev/null 2>&1 ||
+    fail "Claude can't open, so no sessions were touched. Run claude, answer the macOS prompt, then try again."
+}
+
+resume_killed_panes() {
+  local pane command found=false
+  # The pane this is run from can be one of the killed ones. The shell there picks up the typed
+  # command once this script ends.
+  for pane in $(tmux list-panes -a -F '#{pane_id} #{pane_current_command}' |
+    awk -v me="${TMUX_PANE:-}" '$2 == "zsh" || $1 == me { print $1 }'); do
+    command=$(killed_claude_command "$pane")
+    [[ -n "$command" ]] || continue
+    found=true
+    # Ctrl-U clears anything half-typed at the prompt.
+    tmux send-keys -t "$pane" C-u
+    tmux send-keys -t "$pane" "$command" Enter
+    echo "resumed $(pane_label "$pane")"
+  done
+  [[ "$found" == true ]] || echo "No killed Claude sessions found in tmux."
+}
+
+# Prints the command from the last "zsh: killed  claude --resume <id>" line in the pane, or nothing
+# if Claude has opened and been closed normally since then.
+killed_claude_command() {
+  tmux capture-pane -p -J -t "$1" -S -50 |
+    awk '
+      /^Resume this session with:/ { command = "" }
+      /^zsh: killed +claude (--resume [0-9a-f-]+|-c) *$/ {
+        command = $0
+        sub(/^zsh: killed +/, "", command)
+        sub(/ +$/, "", command)
+      }
+      END { print command }
+    '
 }
 
 restart_pane() {
