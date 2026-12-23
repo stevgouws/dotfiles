@@ -15,7 +15,7 @@ main() {
       ;;
     --resume)
       check_claude_opens
-      resume_killed_panes
+      resume_closed_panes
       ;;
     --tui)
       local mode="${2:-}"
@@ -44,9 +44,10 @@ session.
 Options:
   --restart          Restart each session and resume the same conversation,
                      e.g. to pick up a settings change.
-  --resume           Resume the sessions that didn't come back after a restart
-                     because macOS killed Claude as it opened ("zsh: killed
-                     claude --resume ..."). Leaves sessions you closed alone.
+  --resume           Resume the sessions that didn't come back, either because
+                     macOS killed Claude as it opened ("zsh: killed claude
+                     --resume ...") or because tmux was restored after a
+                     reboot (prefix + Ctrl-r). Leaves sessions you closed alone.
   --tui <mode>       Switch every session to the classic or fullscreen renderer,
                      as /tui <mode> would: saves the tui setting in
                      ~/.claude/settings.json, then restarts each session as
@@ -70,21 +71,31 @@ check_claude_opens() {
     fail "Claude can't open, so no sessions were touched. Run claude, answer the macOS prompt, then try again."
 }
 
-resume_killed_panes() {
+resume_closed_panes() {
   local pane command found=false
   # The pane this is run from can be one of the killed ones. The shell there picks up the typed
   # command once this script ends.
   for pane in $(tmux list-panes -a -F '#{pane_id} #{pane_current_command}' |
     awk -v me="${TMUX_PANE:-}" '$2 == "zsh" || $1 == me { print $1 }'); do
-    command=$(killed_claude_command "$pane")
+    command=$(restored_claude_command "$pane")
+    [[ -n "$command" ]] || command=$(killed_claude_command "$pane")
     [[ -n "$command" ]] || continue
     found=true
     # Ctrl-U clears anything half-typed at the prompt.
     tmux send-keys -t "$pane" C-u
     tmux send-keys -t "$pane" "$command" Enter
+    tmux set-option -p -t "$pane" -u @claude_conversation
     echo "resumed $(pane_label "$pane")"
   done
-  [[ "$found" == true ]] || echo "No killed Claude sessions found in tmux."
+  [[ "$found" == true ]] || echo "No Claude sessions to resume in tmux."
+}
+
+# Prints the command that reopens the conversation this pane had before tmux was restored, if any.
+# ~/.config/tmux/scripts/claude-conversations sets the option.
+restored_claude_command() {
+  local id
+  id=$(tmux show-options -pqv -t "$1" @claude_conversation)
+  [[ -z "$id" ]] || echo "claude --resume $id"
 }
 
 # Prints the command from the last "zsh: killed  claude --resume <id>" line in the pane, or nothing

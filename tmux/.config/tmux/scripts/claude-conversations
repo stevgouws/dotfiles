@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Keeps track of which Claude conversation is open in which pane across a reboot, so that
+# `clod --resume` can reopen them. tmux-resurrect's hooks in tmux.conf run this.
+#
+# Usage: claude-conversations save <file>
+#            Adds a "claude" line to tmux-resurrect's save file for each pane with a conversation.
+#            tmux-resurrect ignores these lines when it restores.
+#        claude-conversations mark-restored <file>
+#            Sets @claude_conversation on each restored pane to the ID of its conversation.
+set -euo pipefail
+
+main() {
+  case "${1:-}" in
+    save) save "$2" ;;
+    mark-restored) mark_restored "$2" ;;
+    *) echo "Usage: claude-conversations save|mark-restored <file>" >&2; return 1 ;;
+  esac
+}
+
+save() {
+  local file="$1" open pane session window index command waiting id
+  open="$(open_conversations)"
+
+  while IFS=$'\t' read -r pane session window index command waiting; do
+    if [[ "$command" == claude ]]; then
+      id="$(awk -v pane="$pane" '$1 == pane { id = $2 } END { print id }' <<<"$open")"
+      # Another conversation was opened here instead, so the restored one is no longer wanted.
+      [[ -z "$waiting" ]] || tmux set-option -p -t "$pane" -u @claude_conversation
+    else
+      # Restored but not reopened yet: keep it, or this save would lose it.
+      id="$waiting"
+    fi
+    [[ -n "$id" ]] || continue
+    printf 'claude\t%s\t%s\t%s\t%s\n' "$session" "$window" "$index" "$id" >>"$file"
+  done < <(tmux list-panes -a -F $'#{pane_id}\t#{session_name}\t#{window_index}\t#{pane_index}\t#{pane_current_command}\t#{@claude_conversation}')
+}
+
+# Prints "<pane id> <conversation ID>" for each running Claude, oldest first. Claude keeps a file
+# for each running session, with the pane in it as e.g. "dotfiles:@10.%11".
+open_conversations() {
+  local pid pane id
+  cat "$HOME"/.claude/sessions/*.json 2>/dev/null |
+    jq -rs 'sort_by(.updatedAt)[] | select(.tmux) | "\(.pid) \(.tmux | sub(".*[.]"; "")) \(.sessionId)"' |
+    while read -r pid pane id; do
+      # A crash or reboot can leave files behind for sessions that are gone.
+      kill -0 "$pid" 2>/dev/null || continue
+      # A session nobody has typed in yet has no conversation to go back to.
+      compgen -G "$HOME/.claude/projects/*/$id.jsonl" >/dev/null || continue
+      echo "$pane $id"
+    done
+}
+
+mark_restored() {
+  local file="$1" type session window index id target
+  while IFS=$'\t' read -r type session window index id; do
+    [[ "$type" == claude ]] || continue
+    target="=$session:$window.$index"
+    [[ "$(tmux display-message -p -t "$target" '#{pane_current_command}' 2>/dev/null)" != claude ]] || continue
+    tmux set-option -p -t "$target" @claude_conversation "$id" 2>/dev/null || true
+  done <"$file"
+}
+
+main "$@"
