@@ -91,7 +91,7 @@ resume_closed_panes() {
 }
 
 # Prints the command that reopens the conversation this pane had before tmux was restored, if any.
-# ~/.config/tmux/scripts/claude-conversations sets the option.
+# ~/.config/tmux/scripts/claude-panes sets the option.
 restored_claude_command() {
   local id
   id=$(tmux show-options -pqv -t "$1" @claude_conversation)

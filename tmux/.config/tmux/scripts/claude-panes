@@ -1,23 +1,26 @@
 #!/usr/bin/env bash
-# Keeps track of which Claude conversation is open in which pane across a reboot, so that
-# `clod --resume` can reopen them. tmux-resurrect's hooks in tmux.conf run this.
+# Keeps what tmux-resurrect doesn't know about Claude across a reboot: which conversation is open in
+# which pane, so that `clod --resume` can reopen them, and the state each window shows, e.g. "awaiting
+# review" - see ~/.config/scripts/claude-state. tmux-resurrect's hooks in tmux.conf run this.
 #
-# Usage: claude-conversations save <file>
-#            Adds a "claude" line to tmux-resurrect's save file for each pane with a conversation.
-#            tmux-resurrect ignores these lines when it restores.
-#        claude-conversations mark-restored <file>
-#            Sets @claude_conversation on each restored pane to the ID of its conversation.
+# Usage: claude-panes save <file>
+#            Adds a "claude" line to tmux-resurrect's save file for each pane with a conversation, and
+#            a "claude-state" line for each window with a state. tmux-resurrect ignores these lines
+#            when it restores.
+#        claude-panes restore <file>
+#            Sets @claude_conversation on each restored pane to the ID of its conversation, and puts
+#            the states back.
 set -euo pipefail
 
 main() {
   case "${1:-}" in
-    save) save "$2" ;;
-    mark-restored) mark_restored "$2" ;;
-    *) echo "Usage: claude-conversations save|mark-restored <file>" >&2; return 1 ;;
+    save) save_conversations "$2"; save_states "$2" ;;
+    restore) mark_restored_conversations "$2"; restore_states "$2" ;;
+    *) echo "Usage: claude-panes save|restore <file>" >&2; return 1 ;;
   esac
 }
 
-save() {
+save_conversations() {
   local file="$1" open pane session window index command waiting id
   open="$(open_conversations)"
 
@@ -39,7 +42,8 @@ save() {
 # for each running session, with the pane in it as e.g. "dotfiles:@10.%11".
 open_conversations() {
   local pid pane id
-  cat "$HOME"/.claude/sessions/*.json 2>/dev/null |
+  # No session files just means nothing is running.
+  { cat "$HOME"/.claude/sessions/*.json 2>/dev/null || true; } |
     jq -rs 'sort_by(.updatedAt)[] | select(.tmux) | "\(.pid) \(.tmux | sub(".*[.]"; "")) \(.sessionId)"' |
     while read -r pid pane id; do
       # A crash or reboot can leave files behind for sessions that are gone.
@@ -50,13 +54,31 @@ open_conversations() {
     done
 }
 
-mark_restored() {
+save_states() {
+  tmux list-windows -a -f '#{@claude_state}' \
+    -F $'claude-state\t#{session_name}\t#{window_index}\t#{@claude_state}\t#{@claude_state_note}' >>"$1"
+}
+
+mark_restored_conversations() {
   local file="$1" type session window index id target
   while IFS=$'\t' read -r type session window index id; do
     [[ "$type" == claude ]] || continue
     target="=$session:$window.$index"
     [[ "$(tmux display-message -p -t "$target" '#{pane_current_command}' 2>/dev/null)" != claude ]] || continue
     tmux set-option -p -t "$target" @claude_conversation "$id" 2>/dev/null || true
+  done <"$file"
+}
+
+restore_states() {
+  local file="$1" type session window state note pane
+  while IFS=$'\t' read -r type session window state note; do
+    [[ "$type" == claude-state ]] || continue
+    pane="$(tmux display-message -p -t "=$session:$window" '#{?@claude_state,,#{pane_id}}' 2>/dev/null)" || continue
+    # Empty when the window wasn't closed and already shows a state.
+    [[ -n "$pane" ]] || continue
+    TMUX_PANE="$pane" ~/.config/scripts/claude-state set "$state" "$note" || continue
+    # The state isn't new, so Claude shouldn't show it in big letters again.
+    tmux set-option -p -t "$pane" -u @claude_state_announcement
   done <"$file"
 }
 
