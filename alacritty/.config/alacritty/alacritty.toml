@@ -183,10 +183,37 @@ key = "}"
 mods = "Command|Shift"
 chars = "\u0013n"
 
-[general]
-import = [
-    "~/.config/alacritty/themes/themes/catppuccin_macchiato.toml"
-]
+[colors.primary]
+# The text colour is from Wasp, the Obsidian theme, in dark mode. The background is darker
+# than Wasp's, so the colours stand out more.
+background = "#1a1a19"
+foreground = "#faf2d6"
+
+[colors.cursor]
+# The same lavender as the tmux copy mode selection.
+cursor = "#aa98d6"
+text = "#191919"
+
+[colors.normal]
+black = "#191919"
+red = "#ff706a"
+green = "#b0ba5b"
+yellow = "#fbbc5a"
+blue = "#77a896"
+magenta = "#aa98d6"
+cyan = "#81bca6"
+white = "#d5c4a1"
+
+[colors.bright]
+black = "#7c7566"
+red = "#ff9189"
+green = "#c2cc72"
+yellow = "#fcd38a"
+# Claude Code uses bright blue for links.
+blue = "#94d3bd"
+magenta = "#bfafe7"
+cyan = "#a9ddcb"
+white = "#faf2d6"
 
 [selection]
 # Needed to copy over ssh?

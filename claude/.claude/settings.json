@@ -1,5 +1,6 @@
 {
   "env": {
+    "CLAUDE_CODE_TMUX_TRUECOLOR": "1",
     "_ZO_DOCTOR": "0"
   },
   "attribution": {
@@ -74,7 +75,7 @@
     "enabled": true,
     "mode": "tap"
   },
-  "theme": "dark",
+  "theme": "custom:wasp",
   "editorMode": "normal",
   "switchModelsOnFlag": false,
   "voiceEnabled": true,

@@ -1,0 +1,31 @@
+{
+  "name": "Wasp",
+  "base": "dark",
+  "overrides": {
+    "claude": "#f38b23",
+    "claudeShimmer": "#ffaf6f",
+    "text": "#ebe3cb",
+    "inactive": "#a89984",
+    "inactiveShimmer": "#c9bba3",
+    "subtle": "#6b665a",
+    "promptBorder": "#7c7566",
+    "promptBorderShimmer": "#a89984",
+    "permission": "#fbbc5a",
+    "permissionShimmer": "#ffdba1",
+    "suggestion": "#fbbc5a",
+    "bashBorder": "#fbbc5a",
+    "warning": "#aa98d6",
+    "warningShimmer": "#c9bceb",
+    "autoAccept": "#aa98d6",
+    "planMode": "#77a896",
+    "success": "#b0ba5b",
+    "merged": "#b0ba5b",
+    "error": "#ff706a",
+    "diffAdded": "#292f0e",
+    "diffRemoved": "#3f211f",
+    "diffAddedWord": "#474f07",
+    "diffRemovedWord": "#6f302c",
+    "diffAddedDimmed": "#242616",
+    "diffRemovedDimmed": "#2f201d"
+  }
+}

@@ -11,7 +11,8 @@ final_space = true
   white = '#E0DEF4'
   yellow = '#F3AE35'
   grey = '#6C6C6C'
-  light_grey = '#3a393e'
+  taupe = '#bdae93'
+  dim_taupe = '#a89984'
 
 [upgrade]
   source = 'cdn'
@@ -89,7 +90,7 @@ final_space = true
   [[blocks.segments]]
     type = 'git'
     style = 'plain'
-    foreground = 'p:light_grey'
+    foreground = 'p:taupe'
     background = 'transparent'
     template = ' {{ .HEAD }}{{ if or (.Working.Changed) (.Staging.Changed) }}*{{ end }}<cyan>{{ if gt .Behind 0 }}⇣{{ end }}{{ if gt .Ahead 0 }}⇡{{ end }}</>'
 
@@ -105,7 +106,7 @@ final_space = true
   [[blocks.segments]]
     type = 'executiontime'
     style = 'plain'
-    foreground = 'yellow'
+    foreground = 'p:dim_taupe'
     background = 'transparent'
     template = '{{ .FormattedMs }}'
 

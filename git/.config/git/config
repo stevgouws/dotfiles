@@ -13,7 +13,7 @@
 	path = ~/.config/git/delta-custom.gitconfig
 	# path = ~/.config/git/themes.gitconfig
 [delta]
-	features = catppuccin-macchiato macchiato-vivid
+	features = catppuccin-macchiato wasp
 	# features = arctic-fox
 	navigate = true
 	line-numbers = false
