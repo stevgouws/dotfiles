@@ -1,0 +1,10 @@
+#compdef tx
+
+local -a sessions
+sessions=(${(f)"$(tmux list-sessions -F '#{session_name}' 2>/dev/null)"})
+
+_arguments \
+  '(- *)'{-h,--help}'[show help]' \
+  '--run[run a command in window 1 of a new session]:command: ' \
+  '--detach[create the session without opening VS Code or switching to it]' \
+  '1:session:compadd -a sessions'

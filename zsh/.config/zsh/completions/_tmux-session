@@ -1,0 +1,9 @@
+#compdef tmux-session
+
+local -a sessions
+sessions=(${(f)"$(tmux list-sessions -F '#{session_name}' 2>/dev/null)"})
+
+# The script only accepts --no-attach as the first argument.
+_arguments -A '-*' \
+  '--no-attach[create the session without opening VS Code or switching to it]' \
+  '1:session:compadd -a sessions'

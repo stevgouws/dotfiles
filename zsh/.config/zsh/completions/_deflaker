@@ -1,0 +1,5 @@
+#compdef deflaker
+
+_arguments \
+  '1:number of runs: ' \
+  '2:test file:_files'

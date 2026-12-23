@@ -1,0 +1,11 @@
+#compdef ding
+
+local -a commands=(
+  'on:play a sound when Claude finishes or needs input'
+  'off:stop playing the sound'
+  'toggle:switch between on and off (default)'
+  'status:show whether the sound is on'
+  'play:play the sound now, if it is on'
+)
+
+_arguments '1:command:{_describe command commands}'

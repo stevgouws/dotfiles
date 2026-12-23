@@ -33,6 +33,13 @@ Nicknames I use for colleagues, and their GitHub logins:
 
 - `~/.claude` is managed from my dotfiles. Make global Claude edits (CLAUDE.md, skills, settings, etc.) in `~/dotfiles/claude/.claude`, not in `~/.claude`.
 
+## My scripts
+
+- My own command-line scripts are in `~/dotfiles/scripts/.config/scripts`, and their zsh Tab completions are in `~/dotfiles/zsh/.config/zsh/completions`, one `_<script>` file each.
+- When you add, rename or remove a script's options or arguments, update its completion file and its `--help` or usage text in the same change. If you rename or delete the script, do the same to its completion file.
+- When you create a script that takes options or arguments, always add a completion file for it. Skip it for scripts that take none.
+- Look up values that change, e.g. branches or tmux sessions, when Tab is pressed instead of listing them in the file.
+
 ## Writing style
 
 - When a sentence points to a reference or detail, like a date, file path, line number or value, put it after a dash in backticks instead of in brackets, because it's easier to read: "The filters are never saved - `PostgresAuditLogSink.java:151`", not "The filters are never saved (`PostgresAuditLogSink.java:151`)". This goes for replies, notes, tickets and reports.

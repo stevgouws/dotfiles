@@ -1,0 +1,16 @@
+#compdef gwa
+
+local -a branches base_branches
+branches=(${(f)"$(git for-each-ref --format='%(refname:lstrip=2)' refs/heads 2>/dev/null)"}
+  ${(f)"$(git for-each-ref --format='%(refname:lstrip=3)' refs/remotes/origin 2>/dev/null)"})
+branches=(${(u)branches:#HEAD})
+base_branches=(${(f)"$(git for-each-ref --format='%(refname:lstrip=2)' refs/heads refs/remotes 2>/dev/null)"})
+base_branches=(${base_branches:#*/HEAD})
+
+_arguments \
+  '(- *)'{-h,--help}'[show help]' \
+  '--branch-name[branch to check out (default: <name>)]:branch:compadd -a branches' \
+  '--base-branch[where a new branch starts from (default: origin/main)]:base branch:compadd -a base_branches' \
+  '--detach[create the tmux session without switching to it]' \
+  '--task-file[file to send to Claude as its first prompt]:task file:_files' \
+  '1:worktree name or existing branch:compadd -a branches'

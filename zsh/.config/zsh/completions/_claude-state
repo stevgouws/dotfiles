@@ -1,0 +1,19 @@
+#compdef claude-state
+
+local -a commands=(
+  'set:mark what this session is waiting on'
+  'clear:remove the mark'
+  'names:list the state names'
+  'take-announcement:print the state set since the last call'
+  'sync-needs-answer:mark windows where Claude needs an answer'
+  'on-prompt:handle the UserPromptSubmit hook'
+)
+
+if (( CURRENT == 2 )); then
+  _describe command commands
+elif [[ $words[2] == set ]] && (( CURRENT == 3 )); then
+  local -a states=(${(f)"$(claude-state names 2>/dev/null)"})
+  _describe state states
+else
+  _message 'no more arguments, or a free-text note after set <state>'
+fi

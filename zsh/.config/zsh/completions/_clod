@@ -1,0 +1,7 @@
+#compdef clod
+
+_arguments \
+  '(- *)'{-h,--help}'[show help]' \
+  '(- *)--restart[restart each session and resume its conversation]' \
+  '(- *)--resume[resume sessions macOS killed as they opened]' \
+  '(- *)--tui[switch every session to another renderer]:renderer:(classic fullscreen)'

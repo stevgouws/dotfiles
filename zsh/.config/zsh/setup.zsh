@@ -41,6 +41,7 @@ if [[ $PWD != $HOME/projects/practice && $PWD != $HOME/projects/practice/glob ]]
 fi
 
 # Load completions
+fpath=(~/.config/zsh/completions $fpath)
 autoload -U compinit && compinit
 
 zinit cdreplay -q

@@ -1,0 +1,6 @@
+#compdef restore-anki-media
+
+# Every Anki profile folder has a collection.media folder in it.
+local -a profiles=(~/Library/Application\ Support/Anki2/*/collection.media(N:h:t))
+
+_arguments '1:profile:compadd -a profiles'
