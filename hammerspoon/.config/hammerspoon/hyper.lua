@@ -23,8 +23,8 @@ end
 
 local bindings = {
   -- Apps
-  r = function() alacritty.focusInstance(1) end,
-  u = focusApp("com.superlogical.rex"),
+  r = focusApp("com.superlogical.rex"),
+  u = function() alacritty.focusInstance(1) end,
   space = focusApp("com.google.Chrome"),
   ["\\"] = focusApp("com.readdle.SparkDesktop"),
   ["return"] = focusApp("com.microsoft.VSCode"),
