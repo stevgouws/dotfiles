@@ -19,7 +19,7 @@ width=$(($2 - 5))
 #
 # Sessions with a window that has a pending alert get a marker on the right. A bold exclamation
 # mark is a bell. On its own it's from Claude's window, which is nearly always the one that rang, and
-# "! 1" is from window 1. A Claude that's blocked shows only its question mark, since the bell is about
+# "! 1" is from window 1. A Claude that's blocked shows only its alert circle, since the bell is about
 # the same thing. Activity and silence show as e.g. "● 2~", which means window 2 has been quiet past
 # its monitor-silence limit.
 # Before that marker comes what each Claude window is waiting on, if anything:
@@ -30,9 +30,9 @@ width=$(($2 - 5))
 # ~/.claude/sessions with its tmux pane and whether it's busy.
 # The same spinner in purple means the picker is opening something for that session, e.g. looking up its
 # Todoist task - see session-switcher-open.
-# A bold question mark on the right means Claude is blocked on a permission prompt or a question.
+# An alert circle on the right means Claude is blocked on a permission prompt or a question.
 # Sessions with a bell are listed first, then those where
-# it's the user's turn, including a question mark. Within each group, the session attached most recently
+# it's the user's turn, including an alert circle. Within each group, the session attached most recently
 # comes first, and one that has never been attached goes by when it was created.
 #
 # The current session comes first, in the colour of the popup's title. Switching to it does nothing, but
@@ -44,7 +44,7 @@ width=$(($2 - 5))
 # in the list.
 while IFS='|' read -r group colour; do
   case $group in
-    your-turn) your_turn_colour=$colour ;;
+    blocked) blocked_colour=$colour ;;
     claude) claude_colour=$colour && break ;;
   esac
 done <"$HOME/.config/scripts/claude-state"
@@ -56,7 +56,7 @@ for file in "$PICKER_STATE"/opening.*; do
 done 2>/dev/null
 export OPENING
 
-# "#e9bf4f" -> "233;191;79", the form a terminal colour code takes.
+# "#ff4a42" -> "255;74;66", the form a terminal colour code takes.
 hex_to_rgb() {
   hex=${1#\#}
   green_blue=${hex#??}
@@ -65,7 +65,7 @@ hex_to_rgb() {
 
 tmux list-sessions -F "#{session_name}	#{session_alerts}	#{session_grouped}	#{session_group}	#{session_last_attached}	#{session_created}	#{W:#{P:#{?#{==:#{pane_current_command},claude},#{window_index}:#{pane_id} ,}}}	#{W:#{?@claude_state_glyph,#{@claude_state_rgb}	#{@claude_state_glyph}	#{@claude_state_group}	#{@claude_state_note}	,}}" |
   LC_ALL=C awk -F '\t' -v frame="$frame" -v width="$width" -v current="$current" \
-    -v your_turn_rgb="$(hex_to_rgb "$your_turn_colour")" -v claude_rgb="$(hex_to_rgb "$claude_colour")" '
+    -v blocked_rgb="$(hex_to_rgb "$blocked_colour")" -v claude_rgb="$(hex_to_rgb "$claude_colour")" '
   # awk counts bytes, but a character like "é" or a glyph is several bytes and
   # one column wide. Every byte after the first in such a character is between
   # \200 and \277, so skipping those counts characters.
@@ -162,8 +162,8 @@ tmux list-sessions -F "#{session_name}	#{session_alerts}	#{session_grouped}	#{se
     note_width = states ? int((width - name_width - 2 - (alert != "" ? columns(alert) + 1 : 0) - (needs_answer ? 2 : 0)) / states) - 3 : 0
     right = ""; right_width = 0; notes = ""
     if (needs_answer) {
-      # fa-question from the Nerd Font, written as UTF-8 bytes.
-      right = "\033[38;2;" your_turn_rgb "m\357\204\250\033[0m"
+      # md-alert_circle from the Nerd Font, written as UTF-8 bytes.
+      right = "\033[38;2;" blocked_rgb "m\363\260\200\250\033[0m"
       right_width = 1
     }
     for (i = 0; i < states; i++) {

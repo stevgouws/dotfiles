@@ -7,7 +7,7 @@
 # Each line is "<session ID><tab><what fzf shows><tab><spinner frame><tab><name><tab><notes>". The spinner frame is
 # empty when no session has a spinner, so there's nothing to animate.
 #
-# A spinner to the left of the name means Claude is working in that session. A question mark on the right
+# A spinner to the left of the name means Claude is working in that session. An alert circle on the right
 # means Claude is blocked on a permission prompt or a question. A purple spinner means the picker is opening
 # something for that session, e.g. its pull request - see ~/.config/tmux/scripts/session-switcher-open.
 #
@@ -15,7 +15,7 @@
 # colour for whose move it is - see ~/.config/scripts/claude-state.
 #
 # An exclamation mark at the end means Claude has finished since you were last in that session, or you marked it
-# as unread. A Claude that's blocked only shows its question mark.
+# as unread. A Claude that's blocked only shows its alert circle.
 #
 # The current session comes first, in green. Then come the ones with an exclamation mark, then the ones where
 # it's your turn, including where Claude is blocked, and then the most recently used. When $PICKER_STATE/order exists, the sessions keep the order in that file.
@@ -69,8 +69,8 @@ LC_ALL=C awk -F '\t' -v current="$1" -v frame="${2:-0}" -v width="$((${columns:-
     right = ""; right_width = 0; notes = ""; your_turn = $4
     unseen = $5 && !$4 && $1 != current
     if ($4) {
-      # fa-question from the Nerd Font, written as UTF-8 bytes.
-      right = "\033[38;2;233;191;79m\357\204\250\033[0m"
+      # md-alert_circle from the Nerd Font, written as UTF-8 bytes.
+      right = "\033[38;2;255;74;66m\363\260\200\250\033[0m"
       right_width = 1
     }
     marks = int((NF - 5) / 4)

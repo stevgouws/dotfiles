@@ -49,16 +49,18 @@ merged|merged|"$'\xf3\xb0\x98\xad'"|done|sticky
 #
 # The colour says whose move it is, and the glyph says what for. Use one of these for anything new in the
 # picker or status bar:
-#   yellow  your-turn  you need to do something: answer Claude, review, look at something
-#   coral   waiting    you're waiting on someone or something else: a review, a deploy, a reply
+#   red     blocked    Claude can't go on until you answer a question or a permission prompt
+#   yellow  your-turn  you need to do something: review, look at something
+#   orange  waiting    you're waiting on someone or something else: a review, a deploy, a reply
 #   olive   done       finished, nothing left to do: merged
 #   teal    claude     what Claude is doing by itself: working, or finished since you last looked
 # Dimmed text is for notes, e.g. who you're waiting on.
 #
-# The colours are based on Obsidian: a softer version of the yellow in its Wasp theme, its coral callouts, and a
-# brighter version of its olive ones.
+# The colours are based on Obsidian: a softer version of the yellow in its Wasp theme, and a brighter version
+# of its olive callouts. The orange is from the Wasp theme in Claude Code.
 STATE_GROUPS="
-waiting|#ff706a
+blocked|#ff4a42
+waiting|#f38b23
 your-turn|#e9bf4f
 done|#b5c25a
 claude|#94d3bd
@@ -181,7 +183,7 @@ sync_needs_answer() {
   waiting_panes=" $(cat "$HOME"/.claude/sessions/*.json 2>/dev/null | jq -rs '
     map(select(.tmux)) | group_by(.tmux | sub("^.*%"; "%")) | map(max_by(.startedAt))
     | map(select(.status == "waiting") | .tmux | sub("^.*%"; "%")) | join(" ")' 2>/dev/null || true) "
-  colour="$(group_colour your-turn)"
+  colour="$(group_colour blocked)"
 
   while IFS='|' read -r window marked panes; do
     needs_answer=""
