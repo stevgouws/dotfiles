@@ -1,0 +1,51 @@
+#!/usr/bin/env sh
+
+# Prints every session and the folder it's for, as "<session><tab><folder>" lines.
+#
+# Usage: session-folders [session]    With a session, prints only its folder.
+#
+# In Rex, PICKER_PANE_FOLDERS names a file with the folder of every pane, which
+# ~/.config/rex/session-picker/watch.lua writes just after the picker opens. Sessions go by ID there.
+tab=$(printf '\t')
+
+main() {
+  if [ -z "$1" ]; then
+    list_folders
+    return
+  fi
+  folder=$(list_folders | awk -F '\t' -v session="$1" '$1 == session { print $2; exit }')
+  if [ -z "$folder" ]; then
+    echo "No folder found for this session" >&2
+    exit 1
+  fi
+  printf '%s\n' "$folder"
+}
+
+list_folders() {
+  if [ -z "$PICKER_PANE_FOLDERS" ]; then
+    tmux list-sessions -F "#{session_name}$tab#{session_path}"
+    return
+  fi
+  tries=0
+  while [ ! -f "$PICKER_PANE_FOLDERS" ] && [ "$tries" -lt 30 ]; do
+    sleep 0.1
+    tries=$((tries + 1))
+  done
+  # It's gone when the picker has closed already.
+  [ -f "$PICKER_PANE_FOLDERS" ] || exit 1
+  # Rex doesn't store the folder a session started in. The best guess is a pane in the repo or worktree
+  # the session is named after, then a pane in any repo, then the first pane.
+  while IFS=$tab read -r session name folder; do
+    repo=$(git -C "$folder" rev-parse --show-toplevel 2>/dev/null)
+    if [ -z "$repo" ]; then
+      rank=3
+    elif [ "$(printf '%s' "${repo##*/}" | tr '.:' '__')" = "$name" ]; then
+      rank=1
+    else
+      rank=2
+    fi
+    printf '%s\t%s\t%s\n' "$session" "$rank" "$folder"
+  done <"$PICKER_PANE_FOLDERS" | sort -s -t "$tab" -k1,1 -k2,2n | awk -F '\t' '!seen[$1]++ { print $1 "\t" $3 }'
+}
+
+main "$@"

@@ -1,9 +1,10 @@
 -- Keeps a file up to date with the sessions and what Claude is doing in each, for the session picker.
 -- Runs until the picker removes the file's folder.
 --
--- Usage: rex do watch.lua --args '{"file": "<file to write>"}'
+-- Usage: rex do watch.lua --args '{"file": "<file to write>", "folders_file": "<file to write>"}'
 --
 -- Each line is "<session ID><tab><name><tab><working, 1 or 0><tab><blocked, 1 or 0>".
+-- The folders file is written once, with a "<session ID><tab><name><tab><folder>" line for every pane.
 local TERMINAL = "com.superlogical.terminal"
 
 local attached = {}
@@ -30,27 +31,47 @@ local function claude_states(session_id)
   return states
 end
 
+local function one_line(text) return (text:gsub("[\t\n]", " ")) end
+
+local function folder_lines()
+  local lines = {}
+  for _, session in ipairs(assert(rex.call("session.list", {})).sessions) do
+    local result = rex.call("session.list_blocks", { session_id = session.session_id })
+    for _, block in ipairs(result and result.blocks or {}) do
+      local process = block.creator_name == TERMINAL
+        and rex.call(TERMINAL .. ".process", { session_id = session.session_id, block_id = block.block_id, args = {} })
+      local folder = process and process.foreground and process.foreground.cwd
+      if folder then
+        table.insert(lines, session.session_id .. "\t" .. one_line(session.label or "") .. "\t" .. folder .. "\n")
+      end
+    end
+  end
+  return table.concat(lines)
+end
+
+--- Writes the file in one go, so the picker never reads half of it. Returns false when its folder is gone.
+local function write_file(path, text)
+  local file = io.open(path .. ".new", "w")
+  if not file then return false end
+  file:write(text)
+  file:close()
+  os.rename(path .. ".new", path)
+  return true
+end
+
 local function session_lines()
   local lines = {}
   for _, session in ipairs(assert(rex.call("session.list", {})).sessions) do
     local states = claude_states(session.session_id)
     if states then
-      local name = (session.label or ""):gsub("[\t\n]", " ")
       table.insert(lines, table.concat({
-        session.session_id, name, states.working and 1 or 0, states.blocked and 1 or 0,
+        session.session_id, one_line(session.label or ""), states.working and 1 or 0, states.blocked and 1 or 0,
       }, "\t") .. "\n")
     end
   end
   return table.concat(lines)
 end
 
-while true do
-  local lines = session_lines()
-  local file = io.open(rex.args.file .. ".new", "w")
-  if not file then return end
-  file:write(lines)
-  file:close()
-  -- Swapped in one go, so the picker never reads half of it.
-  os.rename(rex.args.file .. ".new", rex.args.file)
-  rex.sleep(0.5)
-end
+if not write_file(rex.args.file, session_lines()) then return end
+write_file(rex.args.folders_file, folder_lines())
+repeat rex.sleep(0.5) until not write_file(rex.args.file, session_lines())

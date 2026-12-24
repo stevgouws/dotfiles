@@ -5,10 +5,11 @@
 # Usage: list <current session ID> [spinner frame, 0 to 9]
 #
 # Each line is "<session ID><tab><what fzf shows><tab><spinner frame><tab><name>". The spinner frame is
-# empty when Claude isn't working in any session, so there's nothing to animate.
+# empty when no session has a spinner, so there's nothing to animate.
 #
 # A spinner to the left of the name means Claude is working in that session. A question mark on the right
-# means Claude is blocked on a permission prompt or a question.
+# means Claude is blocked on a permission prompt or a question. A purple spinner means the picker is opening
+# something for that session, e.g. its pull request - see ~/.config/tmux/scripts/session-switcher-open.
 #
 # The current session comes first, in green. Then come the ones where Claude is blocked, and then the most
 # recently used. When $PICKER_STATE/order exists, the sessions keep the order in that file.
@@ -17,6 +18,10 @@ columns=${FZF_COLUMNS:-$(stty size </dev/tty 2>/dev/null | cut -d ' ' -f 2)}
 touch "$PICKER_RECENT"
 order=$PICKER_STATE/order
 [ -f "$order" ] || order=/dev/null
+
+# The sessions that something is being opened for, one per line.
+opening=$(cat "$PICKER_STATE"/opening.* 2>/dev/null)
+export opening
 
 # fzf keeps 2 columns on the left for its pointer and 1 on the right. 2 more stay empty on the right.
 LC_ALL=C awk -F '\t' -v current="$1" -v frame="${2:-0}" -v width="$((${columns:-40} - 5))" \
@@ -30,11 +35,15 @@ LC_ALL=C awk -F '\t' -v current="$1" -v frame="${2:-0}" -v width="$((${columns:-
   BEGIN {
     # The braille spinner characters, written as UTF-8 bytes.
     split("\240\213 \240\231 \240\271 \240\270 \240\274 \240\264 \240\246 \240\247 \240\207 \240\217", spinner, " ")
+    opening_count = split(ENVIRON["opening"], ids, "\n")
+    for (i = 1; i <= opening_count; i++) opening[ids[i]] = 1
     while ((getline id < order_file) > 0) position[id] = ++order_count
     while ((getline id < recent_file) > 0) recent[id] = ++recent_count
   }
   {
-    left = $3 ? "\033[38;2;148;211;189m\342" spinner[frame + 1] "\033[0m " : "  "
+    spinner_colour = ($1 in opening) ? "170;152;214" : "148;211;189"
+    spinning = $3 || ($1 in opening)
+    left = spinning ? "\033[38;2;" spinner_colour "m\342" spinner[frame + 1] "\033[0m " : "  "
     name = ($1 == current) ? "\033[38;2;148;211;189m" $2 "\033[0m" : $2
     line = left name
     if ($4) {
@@ -43,7 +52,7 @@ LC_ALL=C awk -F '\t' -v current="$1" -v frame="${2:-0}" -v width="$((${columns:-
       # fa-question from the Nerd Font, written as UTF-8 bytes.
       line = line sprintf("%" gap "s", "") "\033[38;2;233;191;79m\357\204\250\033[0m"
     }
-    if ($3) any_working = 1
+    if (spinning) any_spinning = 1
 
     if ($1 == current) rank = 0
     else if (order_count) rank = ($1 in position) ? position[$1] : order_count + NR
@@ -53,5 +62,5 @@ LC_ALL=C awk -F '\t' -v current="$1" -v frame="${2:-0}" -v width="$((${columns:-
     names[NR] = $2
   }
   END {
-    for (i = 1; i <= NR; i++) print ranks[i] "\t" lines[i] "\t" (any_working ? frame : "") "\t" names[i]
+    for (i = 1; i <= NR; i++) print ranks[i] "\t" lines[i] "\t" (any_spinning ? frame : "") "\t" names[i]
   }' "$PICKER_STATE/sessions" | sort -s -n -k1,1 | cut -f2-

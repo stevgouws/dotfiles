@@ -12,7 +12,7 @@ pane=$2
 export PICKER_RECENT="${XDG_CACHE_HOME:-$HOME/.cache}/rex-session-picker/recent"
 mkdir -p "${PICKER_RECENT%/*}"
 PICKER_STATE=$(mktemp -d) || exit 1
-export PICKER_STATE
+export PICKER_STATE PICKER_PANE_FOLDERS="$PICKER_STATE/pane-folders"
 # Goes back to the pane the picker was opened from. Otherwise Rex picks one when the floating pane closes.
 trap 'kill "$watcher" 2>/dev/null; rm -rf "$PICKER_STATE"; rex focus "$pane" 2>/dev/null' EXIT
 trap 'exit 1' HUP INT TERM
@@ -24,7 +24,7 @@ remember() {
 }
 remember "$PICKER_CURRENT"
 
-rex do "$PICKER_SCRIPTS/watch.lua" --args "{\"file\": \"$PICKER_STATE/sessions\"}" >/dev/null 2>"$PICKER_STATE/error" &
+rex do "$PICKER_SCRIPTS/watch.lua" --args "{\"file\": \"$PICKER_STATE/sessions\", \"folders_file\": \"$PICKER_PANE_FOLDERS\"}" >/dev/null 2>"$PICKER_STATE/error" &
 watcher=$!
 until [ -f "$PICKER_STATE/sessions" ]; do
   if ! kill -0 "$watcher" 2>/dev/null; then
@@ -53,13 +53,21 @@ reload='sleep 0.6; "$PICKER_SCRIPTS/list" "$PICKER_CURRENT"'
 # i or / shows the text field and turns the commands off, so the letters can be typed. Esc goes back to
 # normal mode and keeps the list filtered, and in normal mode it closes the picker. The blank header is
 # padding above the list while the text field is hidden.
-normal_mode_keys='j,k,x,X,q,i,/'
-mint='\033[1;38;2;148;211;189m' red='\033[1;38;2;255;112;106m' text='\033[0;38;2;174;166;147m'
-normal_hints=$(printf "  ${mint}i$text find   ${red}x$text kill   ${red}X$text retire")
-type_hints=$(printf "  ${mint}enter$text switch   ${mint}esc$text back")
-type_text="hide-header+show-input+unbind($normal_mode_keys)+rebind(result)+change-footer:$type_hints"
-export NORMAL_HINTS="$normal_hints"
-escape="if [ \"\$FZF_INPUT_STATE\" = hidden ]; then echo abort; else echo \"hide-input+show-header+rebind($normal_mode_keys)+unbind(result)+change-footer:\$NORMAL_HINTS\"; fi"
+normal_mode_keys='j,k,x,X,p,b,t,q,i,/'
+type_text="hide-header+show-input+unbind($normal_mode_keys)+rebind(result)+refresh-preview"
+escape="if [ \"\$FZF_INPUT_STATE\" = hidden ]; then echo abort; else echo 'hide-input+show-header+rebind($normal_mode_keys)+unbind(result)+refresh-preview'; fi"
+
+# The hints at the bottom and the keys that open things are the tmux picker's own scripts.
+tmux_scripts="$HOME/.config/tmux/scripts"
+export PICKER_OPEN="$tmux_scripts/session-switcher-open" PICKER_HINTS="$tmux_scripts/session-switcher-hints"
+export PICKER_LINKS="${PICKER_RECENT%/*}/links"
+# nohup lets it finish when the picker is closed straight away.
+nohup "$tmux_scripts/session-switcher-links" "$PICKER_LINKS" >/dev/null 2>&1 &
+
+# Starts opening something in the background, then reloads so its spinner shows straight away.
+open_in_background() {
+  printf '%s' "execute-silent(\"\$PICKER_OPEN\" {1} $1)+reload-sync(\"\$PICKER_SCRIPTS/list\" \"\$PICKER_CURRENT\")"
+}
 
 # While filtering, moves off the current session when something else matches too, since Enter does nothing on it.
 skip_current='[ {1} = "$PICKER_CURRENT" ] && [ "$FZF_MATCH_COUNT" -gt 1 ] && [ "$FZF_POS" -eq 1 ] && echo down'
@@ -76,10 +84,12 @@ fi'
 session=$(printf '%s\n' "$sessions" |
   SHELL=/bin/sh fzf --ansi --color 'pointer:#e9bf4f,spinner:#1a1a19' --layout=reverse --bind enter:accept-non-empty \
     --delimiter '\t' --with-nth 2 --sync --bind "start:pos(2)+unbind(result)" --bind "result:transform:$skip_current" \
-    --no-input --header ' ' --footer "$normal_hints" --bind "j:down,k:up,q:abort" \
+    --no-input --header ' ' --bind "j:down,k:up,q:abort" \
     --bind "i:$type_text" --bind "/:$type_text" --bind "esc:transform:$escape" \
     --bind 'x:execute("$PICKER_SCRIPTS/kill" {1} {4} "$PICKER_CURRENT")+'"reload-sync:$reload" --bind "X:execute($retire)+reload-sync:$reload" \
-    --bind "load:reload-sync:$refresh") || exit 0
+    --bind "p:$(open_in_background pr)" --bind "b:$(open_in_background jira)" --bind "t:$(open_in_background todoist)" \
+    --bind "load:refresh-preview+reload-sync:$refresh" \
+    --preview '"$PICKER_HINTS" {1} "" "$PICKER_LINKS"' --preview-window 'down,3,border-top,wrap,noinfo') || exit 0
 session=${session%%	*}
 [ "$session" != "$PICKER_CURRENT" ] || exit 0
 

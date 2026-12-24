@@ -17,7 +17,7 @@ main() {
   # Opening the picker again within a minute reuses what GitHub said, unless the branch has changed.
   checked_recently=$(find "$links.checked" -mmin -1 2>/dev/null)
 
-  tmux list-sessions -F "#{session_name}$tab#{session_path}" >"$results/sessions"
+  "${0%/*}/session-folders" >"$results/sessions" || exit 1
   while IFS=$tab read -r session folder; do
     branch=$(git -C "$folder" branch --show-current 2>/dev/null)
     ticket=$(printf '%s\n' "$branch" | grep -Eo '[A-Z][A-Z0-9]+-[0-9]+' | head -n 1)

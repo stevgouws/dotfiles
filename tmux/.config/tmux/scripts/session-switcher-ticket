@@ -11,13 +11,7 @@
 # Usage: session-switcher-ticket <session> jira|todoist
 
 main() {
-  folder=$(tmux display-message -p -t "=$1:" '#{session_path}')
-  # Without this, git would look in the current folder when the session is gone.
-  if [ -z "$folder" ]; then
-    echo "No tmux session called '$1'" >&2
-    exit 1
-  fi
-
+  folder=$("${0%/*}/session-folders" "$1") || exit 1
   branch=$(git -C "$folder" branch --show-current) || exit 1
   ticket=$(printf '%s\n' "$branch" | grep -Eo '[A-Z][A-Z0-9]+-[0-9]+' | head -n 1)
   if [ -z "$ticket" ]; then
