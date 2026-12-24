@@ -100,6 +100,14 @@ local function collect_rects(layout, rects)
   return rects
 end
 
+local function tiled_rects(window)
+  local rects = {}
+  for _, layer in ipairs(window.layers) do
+    if layer.kind == "tiled" then collect_rects(layer.layout, rects) end
+  end
+  return rects
+end
+
 --- Whether pane `b` touches the side of pane `a` that `direction` names. Each rect is { x, y, width, height }.
 local function is_beside(a, b, direction)
   local function touches(p, q) return math.abs(p - q) < 0.001 end
@@ -113,10 +121,7 @@ local function is_beside(a, b, direction)
 end
 
 local function last_visited_beside(window, direction)
-  local rects = {}
-  for _, layer in ipairs(window.layers) do
-    if layer.kind == "tiled" then collect_rects(layer.layout, rects) end
-  end
+  local rects = tiled_rects(window)
   local from = rects[window.focused_block_id]
   if not from then return nil end
 
@@ -250,8 +255,44 @@ rex.action{
 }
 rex.bind("ctrl+alt+shift+f", "open_file")
 
+-- Session picker
+local SESSION_PICKER = os.getenv("HOME") .. "/.config/rex/session-picker/picker"
+-- As wide as the tmux popup.
+local SESSION_PICKER_COLUMNS = 37
+
+--- The share of the window's width that this many columns take up. Rex only takes the size of a floating pane as a share.
+local function width_of_columns(columns)
+  local size = rex.block.call(TERMINAL, "size", {})
+  local window = active_window()
+  if not size or not window then return 0.3 end
+  local pane = tiled_rects(window)[window.focused_block_id]
+  local window_columns = size.columns / (pane and pane[3] or 1)
+  return math.min(columns / window_columns, 0.9)
+end
+
+rex.action{
+  name = "session_picker",
+  title = "Switch Session with Claude's Status…",
+  run = function(ctx)
+    local width = width_of_columns(SESSION_PICKER_COLUMNS)
+    local _, err = rex.session.new_layer{
+      bounds = { (1 - width) / 2, 0.25, width, 0.45 },
+      focus = true,
+      layout = rex.layout.block{
+        flavor = "com.superlogical.terminal.shell",
+        options = {
+          shell = "none",
+          command = { SESSION_PICKER, ctx.session_id, ctx.block_id, ctx.client_id },
+          path_prepend = { "/opt/homebrew/bin" },
+        },
+      },
+    }
+    if err then error(err, 0) end
+  end,
+}
+rex.bind("ctrl+alt+shift+enter", "session_picker")
+
 -- Alacritty
-rex.bind("ctrl+alt+shift+enter", "session.switch")
 rex.bind("ctrl+alt+shift+w", "pane.go_to")
 -- alt+v is Claude Code's voice dictation key.
 rex.bind("ctrl+alt+shift+m", "pane.send_key", { key = "alt+v" })

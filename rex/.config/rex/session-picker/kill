@@ -1,0 +1,27 @@
+#!/usr/bin/env sh
+
+# Asks for confirmation, then kills the given session. Any key other than y cancels.
+#
+# Usage: kill <session ID> <name> <current session ID>
+session=$1
+[ -n "$session" ] || exit 0
+
+printf '\033[H\033[2JKill %s? (y/n) ' "$2"
+terminal_settings=$(stty -g 2>/dev/null)
+# On macOS, stty warns when fzf's output is captured, though the settings still apply.
+trap 'stty "$terminal_settings" 2>/dev/null' EXIT
+trap 'exit 1' INT TERM
+# Reads a single key, without waiting for Enter.
+stty -icanon -echo min 1 time 0 2>/dev/null
+key=$(dd bs=1 count=1 2>/dev/null)
+
+case $key in
+  y | Y)
+    # Killing the current session also closes the picker, so go to the most recent other session first.
+    if [ "$session" = "$3" ]; then
+      next=$("${0%/*}/list" "$3" | cut -f1 | grep -vxF "$session" | head -n 1)
+      [ -z "$next" ] || rex -C "$PICKER_CLIENT" do session.select session_id="$next" >/dev/null
+    fi
+    rex kill "$session"
+    ;;
+esac

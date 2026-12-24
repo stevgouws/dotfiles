@@ -1,0 +1,91 @@
+#!/usr/bin/env sh
+
+# The session picker for Rex: lists the sessions with fzf and switches to the chosen one. It works like
+# the tmux one in ~/.config/tmux/scripts/session-switcher. init.lua opens it in a floating pane.
+#
+# Usage: picker <current session ID> <pane it was opened from> <client ID>
+#
+# Switching needs Remote Control, in Rex's Settings > General.
+export PICKER_CURRENT="$1" PICKER_CLIENT="$3" PICKER_SCRIPTS="${0%/*}"
+pane=$2
+
+export PICKER_RECENT="${XDG_CACHE_HOME:-$HOME/.cache}/rex-session-picker/recent"
+mkdir -p "${PICKER_RECENT%/*}"
+PICKER_STATE=$(mktemp -d) || exit 1
+export PICKER_STATE
+# Goes back to the pane the picker was opened from. Otherwise Rex picks one when the floating pane closes.
+trap 'kill "$watcher" 2>/dev/null; rm -rf "$PICKER_STATE"; rex focus "$pane" 2>/dev/null' EXIT
+trap 'exit 1' HUP INT TERM
+
+# Rex doesn't say which sessions were used last, so the picker remembers the ones it sees, newest first.
+remember() {
+  { printf '%s\n' "$1"; grep -vxF "$1" "$PICKER_RECENT" 2>/dev/null | head -n 99; } >"$PICKER_STATE/recent"
+  cp "$PICKER_STATE/recent" "$PICKER_RECENT"
+}
+remember "$PICKER_CURRENT"
+
+rex do "$PICKER_SCRIPTS/watch.lua" --args "{\"file\": \"$PICKER_STATE/sessions\"}" >/dev/null 2>"$PICKER_STATE/error" &
+watcher=$!
+until [ -f "$PICKER_STATE/sessions" ]; do
+  if ! kill -0 "$watcher" 2>/dev/null; then
+    cat "$PICKER_STATE/error"
+    printf '\nPress Enter to close '
+    read -r _
+    exit 1
+  fi
+  sleep 0.02
+done
+
+sessions=$("$PICKER_SCRIPTS/list" "$PICKER_CURRENT")
+# Keeps every session on its row while the picker is open. Otherwise one that gets blocked would jump
+# to the top, and Enter could open the wrong session.
+printf '%s\n' "$sessions" | cut -f1 >"$PICKER_STATE/order"
+
+# {3} is the spinner frame that's showing. It's empty when nothing is working.
+refresh='frame={3}
+if [ -n "$frame" ]; then sleep 0.1; else sleep 0.5; fi
+"$PICKER_SCRIPTS/list" "$PICKER_CURRENT" $(((${frame:-0} + 1) % 10))'
+
+# After killing or retiring a session, waits for watch.lua to notice.
+reload='sleep 0.6; "$PICKER_SCRIPTS/list" "$PICKER_CURRENT"'
+
+# The picker works like Vim. It opens in normal mode, with the text field hidden and these keys as commands.
+# i or / shows the text field and turns the commands off, so the letters can be typed. Esc goes back to
+# normal mode and keeps the list filtered, and in normal mode it closes the picker. The blank header is
+# padding above the list while the text field is hidden.
+normal_mode_keys='j,k,x,X,q,i,/'
+mint='\033[1;38;2;148;211;189m' red='\033[1;38;2;255;112;106m' text='\033[0;38;2;174;166;147m'
+normal_hints=$(printf "  ${mint}i$text find   ${red}x$text kill   ${red}X$text retire")
+type_hints=$(printf "  ${mint}enter$text switch   ${mint}esc$text back")
+type_text="hide-header+show-input+unbind($normal_mode_keys)+rebind(result)+change-footer:$type_hints"
+export NORMAL_HINTS="$normal_hints"
+escape="if [ \"\$FZF_INPUT_STATE\" = hidden ]; then echo abort; else echo \"hide-input+show-header+rebind($normal_mode_keys)+unbind(result)+change-footer:\$NORMAL_HINTS\"; fi"
+
+# While filtering, moves off the current session when something else matches too, since Enter does nothing on it.
+skip_current='[ {1} = "$PICKER_CURRENT" ] && [ "$FZF_MATCH_COUNT" -gt 1 ] && [ "$FZF_POS" -eq 1 ] && echo down'
+
+# Waits after a failure, e.g. uncommitted changes in the worktree, so the message can be read.
+retire='printf "\033[H\033[2J"
+if [ -n {4} ] && ! "$HOME/.config/scripts/retire" {4}; then
+  printf "\nPress Enter to go back "
+  read -r _
+fi'
+
+# fzf turns a loading spinner of its own next to the count, and has no option to leave it out. Giving it
+# the terminal's background colour hides it.
+session=$(printf '%s\n' "$sessions" |
+  SHELL=/bin/sh fzf --ansi --color 'pointer:#e9bf4f,spinner:#1a1a19' --layout=reverse --bind enter:accept-non-empty \
+    --delimiter '\t' --with-nth 2 --sync --bind "start:pos(2)+unbind(result)" --bind "result:transform:$skip_current" \
+    --no-input --header ' ' --footer "$normal_hints" --bind "j:down,k:up,q:abort" \
+    --bind "i:$type_text" --bind "/:$type_text" --bind "esc:transform:$escape" \
+    --bind 'x:execute("$PICKER_SCRIPTS/kill" {1} {4} "$PICKER_CURRENT")+'"reload-sync:$reload" --bind "X:execute($retire)+reload-sync:$reload" \
+    --bind "load:reload-sync:$refresh") || exit 0
+session=${session%%	*}
+[ "$session" != "$PICKER_CURRENT" ] || exit 0
+
+if ! rex -C "$PICKER_CLIENT" do session.select session_id="$session" >/dev/null; then
+  printf '\nPress Enter to close '
+  read -r _
+  exit 1
+fi
+remember "$session"
