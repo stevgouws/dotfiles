@@ -94,11 +94,58 @@ rex.action{
 rex.bind("ctrl+s>b", "unread_and_back")
 
 -- tmux copy mode
-rex.bind("ctrl+s>[", "pane.copy_mode.enter")
 rex.bind("ctrl+s>]", "pane.paste")
--- Outside copy mode these do nothing, so K and J still type as normal.
-rex.bind("shift+k", "pane.copy_mode.move", { to = "up", count = 20 })
-rex.bind("shift+j", "pane.copy_mode.move", { to = "down", count = 20 })
+
+-- How many times K has been pressed in each pane, since entering copy mode or pressing J.
+local k_presses = {}
+
+local function half_screen()
+  local size = rex.block.call(TERMINAL, "size", {})
+  return size and math.ceil(size.rows / 2) or 20
+end
+
+local function move_copy_cursor(to, count)
+  rex.client.queue("pane.copy_mode.move", { to = to, count = count or 1 })
+end
+
+rex.action{
+  name = "copy_mode",
+  title = "Enter Copy Mode with K and J Like tmux",
+  run = function(ctx)
+    k_presses[ctx.block_id] = 0
+    rex.client.queue("pane.copy_mode.enter")
+  end,
+}
+rex.bind("ctrl+s>[", "copy_mode")
+rex.bind("ctrl+alt+shift+v", "copy_mode")
+rex.bind("shift+cmd+c", "copy_mode")
+
+--- K twice lands on the first line above the screen, as in tmux: the first press goes about halfway there
+--- and the second goes the rest. From there, K moves half a screen.
+rex.action{
+  name = "copy_mode_k",
+  title = "Move Copy Mode Cursor Up Half a Screen",
+  repeats = true,
+  run = function(ctx)
+    local presses = (k_presses[ctx.block_id] or 0) + 1
+    k_presses[ctx.block_id] = presses
+    if presses ~= 2 then return move_copy_cursor("up", half_screen()) end
+    move_copy_cursor("screen_top")
+    move_copy_cursor("up")
+  end,
+}
+rex.bind("copy/shift+k", "copy_mode_k")
+
+rex.action{
+  name = "copy_mode_j",
+  title = "Move Copy Mode Cursor Down Half a Screen",
+  repeats = true,
+  run = function(ctx)
+    k_presses[ctx.block_id] = 0
+    move_copy_cursor("down", half_screen())
+  end,
+}
+rex.bind("copy/shift+j", "copy_mode_j")
 
 local visit_count = 0
 local last_visit = {}
@@ -404,4 +451,3 @@ rex.bind("ctrl+alt+shift+k", function()
 end)
 -- alt+j joins lines in nvim.
 rex.bind("cmd+j", "pane.send_key", { key = "alt+j" })
-rex.bind("ctrl+alt+shift+v", "pane.copy_mode.enter")
