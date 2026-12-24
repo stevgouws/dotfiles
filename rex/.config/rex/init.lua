@@ -51,17 +51,33 @@ rex.bind("ctrl+s>shift+4", "session.rename")
 rex.bind("ctrl+s>shift+9", "session.previous")
 rex.bind("ctrl+s>shift+0", "session.next")
 
+-- When you were last in each session, so the session picker can mark the ones where Claude has finished since.
+-- Each file is named after a session and holds the time in UTC, or "unread".
+local SEEN = os.getenv("HOME") .. "/.local/state/rex-session-picker/seen/"
+
+local function remember_seen(session_id, value)
+  local file = io.open(SEEN .. session_id, "w")
+  -- The folder is missing until the picker has been opened once.
+  if not file then return end
+  file:write(value or os.date("!%Y-%m-%dT%H:%M:%S"))
+  file:close()
+end
+
 local function go_to_last_session(session_id)
   local last, err = rex.call("focus_history.reverse", { not_session_id = session_id })
   if err then error(err, 0) end
   if not last.reversed then return end
+  remember_seen(last.session_id)
   rex.client.queue("session.select", { session_id = last.session_id, window_id = last.window_id })
 end
 
 rex.action{
   name = "last_session",
   title = "Go to Last Session",
-  run = function(ctx) go_to_last_session(ctx.session_id) end,
+  run = function(ctx)
+    remember_seen(ctx.session_id)
+    go_to_last_session(ctx.session_id)
+  end,
 }
 rex.bind("ctrl+s>l", "last_session")
 rex.bind("ctrl+s>shift+l", "last_session")
@@ -71,6 +87,7 @@ rex.action{
   title = "Mark Tab as Unread and Go to Last Session",
   run = function(ctx)
     rex.client.queue("client.tab.unread", { unread = true })
+    remember_seen(ctx.session_id, "unread")
     go_to_last_session(ctx.session_id)
   end,
 }

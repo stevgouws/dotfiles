@@ -3,12 +3,15 @@
 --
 -- Usage: rex do watch.lua --args '{"file": "<file to write>", "folders_file": "<file to write>"}'
 --
--- Each line is "<session ID><tab><name><tab><working, 1 or 0><tab><blocked, 1 or 0>". Then come 4 more fields for
+-- Each line is "<session ID><tab><name><tab><working, 1 or 0><tab><blocked, 1 or 0><tab><unseen, 1 or 0>".
+-- Unseen means Claude finished after you were last in the session, or you marked it as unread. Then come 4 more fields for
 -- each pane that's marked as waiting on something: colour, glyph, group and note - see ~/.config/scripts/claude-state.
 -- The folders file is written once, with a "<session ID><tab><name><tab><folder>" line for every pane.
 local TERMINAL = "com.superlogical.terminal"
 
 local MARKS = os.getenv("HOME") .. "/.local/state/claude-state/rex/"
+
+local SEEN = os.getenv("HOME") .. "/.local/state/rex-session-picker/seen/"
 
 local attached = {}
 
@@ -19,6 +22,15 @@ local function read_mark(block_id)
   local line = file:read("*l")
   file:close()
   return line and line:match("^[^\t]*\t(.*)$")
+end
+
+--- When you were last in the session, or "unread" - see remember_seen in init.lua. Empty when it isn't known.
+local function last_seen(session_id)
+  local file = io.open(SEEN .. session_id)
+  if not file then return "" end
+  local value = file:read("*l") or ""
+  file:close()
+  return value
 end
 
 --- What Claude is doing in a session, from the status it reports to Rex, and the marks on its panes.
@@ -32,12 +44,17 @@ local function claude_states(session_id)
   local result = rex.call("session.list_blocks", { session_id = session_id })
   if not result then return nil end
 
-  local states, marks = {}, {}
+  local seen = last_seen(session_id)
+  local states, marks = { unseen = seen == "unread" }, {}
   for _, block in ipairs(result.blocks) do
     if block.creator_name == TERMINAL then
       local status = rex.call(TERMINAL .. ".program_status", { session_id = session_id, block_id = block.block_id, args = {} })
       for _, record in ipairs(status and status.records or {}) do
-        if record.effective_app == "claude-code" then states[record.state] = true end
+        if record.effective_app == "claude-code" then
+          states[record.state] = true
+          -- Both are UTC in the same format, so comparing them as text works. Seconds are precise enough.
+          if record.state == "done" and record.updated_at:sub(1, 19) > seen then states.unseen = true end
+        end
       end
       table.insert(marks, read_mark(block.block_id))
     end
@@ -80,6 +97,7 @@ local function session_lines()
     if states then
       local fields = {
         session.session_id, one_line(session.label or ""), states.working and 1 or 0, states.blocked and 1 or 0,
+        states.unseen and 1 or 0,
       }
       for _, mark in ipairs(marks) do table.insert(fields, mark) end
       table.insert(lines, table.concat(fields, "\t") .. "\n")

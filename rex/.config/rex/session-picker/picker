@@ -17,6 +17,12 @@ export PICKER_STATE PICKER_PANE_FOLDERS="$PICKER_STATE/pane-folders"
 trap 'kill "$watcher" 2>/dev/null; rm -rf "$PICKER_STATE"; rex focus "$pane" 2>/dev/null' EXIT
 trap 'exit 1' HUP INT TERM
 
+# When you were last in each session - see remember_seen in init.lua.
+seen=$HOME/.local/state/rex-session-picker/seen
+mkdir -p "$seen"
+remember_seen() { date -u +%Y-%m-%dT%H:%M:%S >"$seen/$1"; }
+remember_seen "$PICKER_CURRENT"
+
 # Started first, because the list has to wait for it.
 rex do "$PICKER_SCRIPTS/watch.lua" --args "{\"file\": \"$PICKER_STATE/sessions\", \"folders_file\": \"$PICKER_PANE_FOLDERS\"}" >/dev/null 2>"$PICKER_STATE/error" &
 watcher=$!
@@ -102,3 +108,4 @@ if ! rex -C "$PICKER_CLIENT" do session.select session_id="$session" >/dev/null;
   exit 1
 fi
 remember "$session"
+remember_seen "$session"
