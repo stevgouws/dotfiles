@@ -72,6 +72,10 @@
           {
             "type": "command",
             "command": "python3 -I \"$HOME/.claude/skills/m/hook.py\""
+          },
+          {
+            "type": "command",
+            "command": "python3 -I \"$HOME/.claude/skills/sesh/hook.py\""
           }
         ]
       }

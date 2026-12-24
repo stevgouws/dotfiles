@@ -152,11 +152,17 @@ local function last_visited_beside(window, direction)
   return latest
 end
 
-local function active_window()
+--- The session's tabs, and the ID of the active one.
+local function windows()
   local result = rex.session.view{}
   local view = result and (result.view or result)
-  for _, window in ipairs(view and view.windows or {}) do
-    if window.window_id == view.active_window_id then return window end
+  return view and view.windows or {}, view and view.active_window_id
+end
+
+local function active_window()
+  local all, active_id = windows()
+  for _, window in ipairs(all) do
+    if window.window_id == active_id then return window end
   end
 end
 
@@ -199,7 +205,50 @@ for key, direction in pairs({ h = "left", j = "down", k = "up", l = "right" }) d
   end)
 end
 
--- Link and file pickers
+-- Pickers
+local function client_info(client_id)
+  local result = rex.call("client.list", {})
+  for _, client in ipairs(result and result.clients or {}) do
+    if client.client_id == client_id then return client.info or {} end
+  end
+  return {}
+end
+
+local function is_ios(client_id)
+  return client_info(client_id).platform == "ios"
+end
+
+--- The app an action was run from. When `rex do` ran it, that's the app its pane was last used in.
+local function app_client(ctx)
+  if client_info(ctx.client_id).kind ~= "cli" then return ctx.client_id end
+  local result = rex.call("session.list_blocks", { session_id = ctx.session_id })
+  for _, block in ipairs(result and result.blocks or {}) do
+    if block.block_id == ctx.block_id then return block.owner end
+  end
+  return ctx.client_id
+end
+
+--- The tab and pane an action was run from. The iPad app can show a different tab from the one the server
+--- calls active, and then ctx.block_id is in the wrong tab. But it owns the panes of the tab it's showing.
+local function origin(ctx)
+  local client_id = app_client(ctx)
+  if not is_ios(client_id) then return active_window(), ctx.block_id end
+
+  local owned = {}
+  local result = rex.call("session.list_blocks", { session_id = ctx.session_id })
+  for _, block in ipairs(result and result.blocks or {}) do
+    if block.owner == client_id and block.window_id then owned[block.window_id] = true end
+  end
+  for _, window in ipairs(windows()) do
+    if owned[window.window_id] then return window, window.focused_block_id end
+  end
+  return active_window(), ctx.block_id
+end
+
+local function call_terminal(ctx, block_id, method, args)
+  return rex.call(TERMINAL .. "." .. method, { session_id = ctx.session_id, block_id = block_id, args = args or {} })
+end
+
 local PANE_PICKER = os.getenv("HOME") .. "/.config/tmux/scripts/pane-picker"
 local MAX_LINES = 1000
 -- Comfortably more than 1,000 lines take up, colours included.
@@ -212,15 +261,15 @@ local function last_lines(text, count)
 end
 
 --- The last MAX_LINES lines of the pane's output, with the escape codes that hold the targets of links hidden behind text.
-local function recent_output()
-  local result, err = rex.block.call(TERMINAL, "format", { format = "vt", unwrap = true, trim = true, max_bytes = MAX_BYTES })
+local function recent_output(ctx, block_id)
+  local result, err = call_terminal(ctx, block_id, "format", { format = "vt", unwrap = true, trim = true, max_bytes = MAX_BYTES })
   if not result then error(err, 0) end
   if not result.id then return last_lines(result.content, MAX_LINES) end
   -- The first reply holds the oldest output, so read the end of it separately.
   local parts, offset = {}, result.total - MAX_BYTES
   repeat
     local part
-    part, err = rex.block.call(TERMINAL, "blob_read", { id = result.id, offset = offset, max_bytes = MAX_BYTES })
+    part, err = call_terminal(ctx, block_id, "blob_read", { id = result.id, offset = offset, max_bytes = MAX_BYTES })
     if not part then error(err, 0) end
     table.insert(parts, part.data)
     offset = offset + #part.data
@@ -228,31 +277,47 @@ local function recent_output()
   return last_lines(table.concat(parts), MAX_LINES)
 end
 
+--- The share of the window's width that this many columns take up. Rex only takes the size of a floating pane as a share.
+local function width_of_columns(columns, ctx, window, block_id)
+  local size = call_terminal(ctx, block_id, "size")
+  if not size or not window then return 0.3 end
+  local pane = tiled_rects(window)[block_id]
+  local window_columns = size.columns / (pane and pane[3] or 1)
+  return math.min(columns / window_columns, 0.9)
+end
+
+--- Runs a picker in a floating pane. Returns an error message if it fails.
+local function show_picker(window, bounds, options)
+  options.shell = "none"
+  options.login = false
+  options.path_prepend = { "/opt/homebrew/bin" }
+  local _, err = rex.session.new_layer{
+    window_id = window and window.window_id,
+    bounds = bounds,
+    focus = true,
+    layout = rex.layout.block{ flavor = "com.superlogical.terminal.shell", options = options },
+  }
+  return err
+end
+
 -- Goes back to the pane the picker was opened from. Otherwise Rex picks one when the floating pane closes.
 local PICKER_COMMAND = '"$0" "$1" <"$2"; rm -f "$2"; rex focus "$3"'
 
---- Opens the picker that tmux uses too, in a floating pane.
-local function open_picker(kind, block_id)
-  local process = rex.block.call(TERMINAL, "process", {})
+--- Opens the picker that tmux uses too.
+local function open_picker(kind, ctx)
+  local window, block_id = origin(ctx)
+  local process = call_terminal(ctx, block_id, "process")
   local output_file = os.tmpname()
   local file = assert(io.open(output_file, "w"))
-  file:write(recent_output())
+  file:write(recent_output(ctx, block_id))
   file:close()
 
-  local _, err = rex.session.new_layer{
-    bounds = { 0.3, 0.3, 0.4, 0.3 },
-    focus = true,
-    layout = rex.layout.block{
-      flavor = "com.superlogical.terminal.shell",
-      options = {
-        shell = "none",
-        login = false,
-        command = { "/bin/sh", "-c", PICKER_COMMAND, PANE_PICKER, kind, output_file, block_id },
-        cwd = process and process.foreground and process.foreground.cwd,
-        path_prepend = { "/opt/homebrew/bin" },
-      },
-    },
-  }
+  -- 40% of the window, or wider when that would cut the links off, e.g. on an iPad.
+  local width = math.max(0.4, width_of_columns(50, ctx, window, block_id))
+  local err = show_picker(window, { (1 - width) / 2, 0.3, width, 0.3 }, {
+    command = { "/bin/sh", "-c", PICKER_COMMAND, PANE_PICKER, kind, output_file, block_id },
+    cwd = process and process.foreground and process.foreground.cwd,
+  })
   if err then
     os.remove(output_file)
     error(err, 0)
@@ -262,14 +327,14 @@ end
 rex.action{
   name = "open_link",
   title = "Open Link from Pane…",
-  run = function(ctx) open_picker("link", ctx.block_id) end,
+  run = function(ctx) open_picker("link", ctx) end,
 }
 rex.bind("ctrl+alt+shift+u", "open_link")
 
 rex.action{
   name = "open_file",
   title = "Open File from Pane…",
-  run = function(ctx) open_picker("file", ctx.block_id) end,
+  run = function(ctx) open_picker("file", ctx) end,
 }
 rex.bind("ctrl+alt+shift+f", "open_file")
 
@@ -278,34 +343,15 @@ local SESSION_PICKER = os.getenv("HOME") .. "/.config/rex/session-picker/picker"
 -- As wide as the tmux popup.
 local SESSION_PICKER_COLUMNS = 37
 
---- The share of the window's width that this many columns take up. Rex only takes the size of a floating pane as a share.
-local function width_of_columns(columns)
-  local size = rex.block.call(TERMINAL, "size", {})
-  local window = active_window()
-  if not size or not window then return 0.3 end
-  local pane = tiled_rects(window)[window.focused_block_id]
-  local window_columns = size.columns / (pane and pane[3] or 1)
-  return math.min(columns / window_columns, 0.9)
-end
-
 rex.action{
   name = "session_picker",
   title = "Switch Session with Claude's Status…",
   run = function(ctx)
-    local width = width_of_columns(SESSION_PICKER_COLUMNS)
-    local _, err = rex.session.new_layer{
-      bounds = { (1 - width) / 2, 0.25, width, 0.45 },
-      focus = true,
-      layout = rex.layout.block{
-        flavor = "com.superlogical.terminal.shell",
-        options = {
-          shell = "none",
-          login = false,
-          command = { SESSION_PICKER, ctx.session_id, ctx.block_id, ctx.client_id },
-          path_prepend = { "/opt/homebrew/bin" },
-        },
-      },
-    }
+    local window, block_id = origin(ctx)
+    local width = width_of_columns(SESSION_PICKER_COLUMNS, ctx, window, block_id)
+    local err = show_picker(window, { (1 - width) / 2, 0.25, width, 0.45 }, {
+      command = { SESSION_PICKER, ctx.session_id, block_id, app_client(ctx) },
+    })
     if err then error(err, 0) end
   end,
 }

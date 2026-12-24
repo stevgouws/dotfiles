@@ -1,0 +1,10 @@
+#!/usr/bin/env sh
+
+# Opens the Rex session picker over the current tab. On the iPad, Rex's own shortcuts don't work from the
+# on-screen keyboard, but you can run this, e.g. with `/sesh` in Claude.
+if [ -z "$REX_BLOCK" ]; then
+  echo "sesh: not in a Rex pane" >&2
+  exit 1
+fi
+
+exec rex do session_picker --block "$REX_BLOCK" </dev/null
