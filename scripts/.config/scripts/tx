@@ -9,7 +9,7 @@ Usage: tx [path] [options]
 Open a tmux session for the project at <path>, or in the current folder if no
 path is given, creating it if needed. Then open the project in VS Code and
 attach to the session (or switch to it if already inside tmux). Run from a Rex
-pane, it opens a Rex session instead.
+pane, or with --rex, it opens a Rex session instead.
 
 The project root is the git repo root, or the folder itself outside a repo.
 
@@ -24,6 +24,7 @@ Options:
   --session-name <name>
                    Name of the session (default: the folder's name)
   --run <command>  Run <command> in window 1 (tab 1 in Rex) of a new session
+  --rex            Open a Rex session, even when not run from a Rex pane
   --detach         Create the session without opening VS Code or switching to it
   -h, --help       Show this help
 
@@ -80,11 +81,14 @@ RUN_CMD=""
 SESSION=""
 TARGET_DIR=""
 DETACH=false
+USE_REX=false
+if [[ -n "${REX_BLOCK:-}" && -z "${TMUX:-}" ]]; then USE_REX=true; fi
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --session-name) require_value "$1" $#; SESSION="$2"; shift 2 ;;
     --run) require_value "$1" $#; RUN_CMD="$2"; shift 2 ;;
+    --rex) USE_REX=true; shift ;;
     --detach) DETACH=true; shift ;;
     -h|--help) usage; exit 0 ;;
     -*) usage_error "Unknown option: $1" ;;
@@ -112,7 +116,7 @@ SESSION="${SESSION:-$(basename "$PWD")}"
 SESSION="${SESSION//[.:]/_}"
 PROJECT_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 
-if [[ -n "${REX_BLOCK:-}" && -z "${TMUX:-}" ]]; then
+if [[ "$USE_REX" == true ]]; then
   open_rex_session
   exit 0
 fi

@@ -1,7 +1,7 @@
 #compdef tx
 
 local -a sessions
-if [[ -n "$REX_BLOCK" && -z "$TMUX" ]]; then
+if [[ ( -n "$REX_BLOCK" && -z "$TMUX" ) || -n "${words[(r)--rex]}" ]]; then
   sessions=(${(f)"$(rex ls --json 2>/dev/null | jq -r '.sessions[].label')"})
 else
   sessions=(${(f)"$(tmux list-sessions -F '#{session_name}' 2>/dev/null)"})
@@ -11,5 +11,6 @@ _arguments \
   '(- *)'{-h,--help}'[show help]' \
   "--session-name[name of the session (default: the folder's name)]:session:compadd -a sessions" \
   '--run[run a command in window 1, or tab 1 in Rex, of a new session]:command: ' \
+  '--rex[open a Rex session, even when not run from a Rex pane]' \
   '--detach[create the session without opening VS Code or switching to it]' \
   '1:project path:_files -/'

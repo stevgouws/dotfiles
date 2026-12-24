@@ -1,68 +1,163 @@
---- Switches between a tmux session and the VS Code window for the same project, and back.
+--- Switches between a terminal session and the VS Code window for the same project, and back. The
+--- session can be in tmux, in Alacritty, or in Rex. When a project has one in both, it goes back to
+--- the one that was on screen last.
 ---
 --- The two are matched by name: a session's directory is opened with `code .`, so the VS Code
 --- window's folder name is the same as the session name. This relies on VS Code's
 --- `window.title` setting being just `${rootName}`, so the window title is the folder name.
 ---
---- Going to tmux from a project with no session yet creates one with the `tx` script first.
+--- Going to the terminal from a project with no session yet creates one with the `tx` script first,
+--- in whichever terminal was used last.
 local M = {}
 
 local axuielement = require("hs.axuielement")
+local rexSessions = require("rex_sessions")
 
 local TMUX = "/opt/homebrew/bin/tmux"
 local CODE = "/opt/homebrew/bin/code"
 local TX = os.getenv("HOME") .. "/.config/scripts/tx"
 local VSCODE_BUNDLE_ID = "com.microsoft.VSCode"
 local ALACRITTY_BUNDLE_ID = "org.alacritty"
+-- Holds when each session was last on screen, by terminal, and which terminal was used last.
+local LAST_USED_KEY = "terminalLastUsed"
 
 -- Declared up front so the helpers below stay local to this file while sitting under their caller.
-local openInVSCode, switchToTmux, switchClient, createSession, projectFolder, sessionExists,
-  sessionName, listClients, clientInApp, alacrittyAppFor, findVSCodeWindow, exactTarget
+local openInVSCode, currentSession, switchToTerminal, terminalFor, trackLastUsed, recordLastUsed,
+  watchRexTitle, lastUsed, lastShownInTmux, showInTmux, switchClient, createSession, projectFolder,
+  folderNamed, sessionExists, sessionName, listClients, clientInApp, alacrittyAppFor,
+  findVSCodeWindow, exactTarget
 
 -- Hammerspoon can garbage-collect a task that nothing references before it finishes.
 local pendingTask
+-- The same goes for watchers.
+local appWatcher, rexTitleWatcher
 
 function M.setup(opts)
   hs.hotkey.bind(opts.meh, "j", M.toggle)
+  trackLastUsed()
 end
 
---- From Alacritty, goes to the VS Code window for the tmux session on screen. From VS Code, goes
---- to the tmux session for the focused window's project. From anywhere else, just focuses VS Code.
+--- From Alacritty or Rex, goes to the VS Code window for the session on screen. From VS Code, goes
+--- to the session for the focused window's project. From anywhere else, just focuses VS Code.
 function M.toggle()
   local app = hs.application.frontmostApplication()
   local bundleID = app:bundleID()
-  if bundleID == ALACRITTY_BUNDLE_ID then return openInVSCode(app) end
-  if bundleID == VSCODE_BUNDLE_ID then return switchToTmux(app) end
+  if bundleID == ALACRITTY_BUNDLE_ID or bundleID == rexSessions.BUNDLE_ID then return openInVSCode(app) end
+  if bundleID == VSCODE_BUNDLE_ID then return switchToTerminal(app) end
   hs.application.launchOrFocusByBundleID(VSCODE_BUNDLE_ID)
 end
 
-function openInVSCode(alacrittyApp)
-  local client = clientInApp(alacrittyApp)
-  if not client then return hs.alert.show("No tmux session in this window") end
+function openInVSCode(terminalApp)
+  local session, folder = currentSession(terminalApp)
+  if not session then return hs.alert.show("No session in this window") end
 
-  local window = findVSCodeWindow(client.session)
+  local window = findVSCodeWindow(session)
   if window then return window:focus() end
 
   -- `code` brings the window forward if the folder is already open, e.g. on another Space where
   -- Hammerspoon can't see it, and opens a new window otherwise.
-  pendingTask = hs.task.new(CODE, nil, { client.path }):start()
+  folder = folder or rexSessions.folder(session, folderNamed)
+  if not folder then return hs.alert.show("Couldn't find the folder for " .. session) end
+  pendingTask = hs.task.new(CODE, nil, { folder }):start()
 end
 
-function switchToTmux(vscodeApp)
+--- The name of the session on screen, and in tmux its folder too.
+function currentSession(terminalApp)
+  if terminalApp:bundleID() == rexSessions.BUNDLE_ID then
+    local session = rexSessions.current(terminalApp)
+    -- Rex's settings window has a title like a session's.
+    return session and rexSessions.exists(session) and session or nil
+  end
+  local client = clientInApp(terminalApp)
+  if client then return client.session, client.path end
+end
+
+function switchToTerminal(vscodeApp)
   local window = vscodeApp:focusedWindow()
   if not window then return end
   local session = sessionName(window:title())
 
-  local client = listClients()[1]
-  if not client then return hs.alert.show("No terminal is attached to tmux") end
-
-  if sessionExists(session) then return switchClient(client, session) end
+  local terminal, exists = terminalFor(session)
+  local show = terminal == "rex" and rexSessions.show or showInTmux
+  if exists then return show(session) end
 
   local folder = projectFolder(window)
   if not folder then
-    return hs.alert.show("Open a file in " .. window:title() .. " to start its tmux session")
+    return hs.alert.show("Open a file in " .. window:title() .. " to start its terminal session")
   end
-  createSession(folder, session, function() switchClient(client, session) end)
+  createSession(folder, session, terminal, function() show(session) end)
+end
+
+--- Which terminal to open the session in, "rex" or "tmux", and whether it's there already.
+function terminalFor(session)
+  local inRex, inTmux = rexSessions.exists(session), sessionExists(session)
+  local times = lastUsed()
+  if inRex and inTmux then
+    local rexTime = times.rex[session] or 0
+    local tmuxTime = math.max(times.tmux[session] or 0, lastShownInTmux(session))
+    return rexTime >= tmuxTime and "rex" or "tmux", true
+  end
+  if inRex then return "rex", true end
+  if inTmux then return "tmux", true end
+  return times.terminal or "tmux", false
+end
+
+function trackLastUsed()
+  local events = hs.application.watcher
+  appWatcher = events.new(function(_, event, app)
+    if not app then return end
+    local bundleID = app:bundleID()
+    if bundleID ~= ALACRITTY_BUNDLE_ID and bundleID ~= rexSessions.BUNDLE_ID then return end
+    if event == events.launched and bundleID == rexSessions.BUNDLE_ID then watchRexTitle(app) end
+    if event == events.activated or event == events.deactivated then recordLastUsed(app) end
+  end):start()
+
+  local rex = hs.application.get(rexSessions.BUNDLE_ID)
+  if rex then watchRexTitle(rex) end
+end
+
+function recordLastUsed(app)
+  local times = lastUsed()
+  local session
+  if app:bundleID() == rexSessions.BUNDLE_ID then
+    times.terminal, session = "rex", rexSessions.current(app)
+  else
+    local client = clientInApp(app)
+    times.terminal, session = "tmux", client and client.session
+  end
+  if session then times[times.terminal][session] = os.time() end
+  hs.settings.set(LAST_USED_KEY, times)
+end
+
+--- Rex's title changes when it switches session, so this also catches the sessions you go through
+--- without leaving Rex.
+function watchRexTitle(app)
+  if rexTitleWatcher then rexTitleWatcher:stop() end
+  rexTitleWatcher = app:newWatcher(function()
+    if app:isFrontmost() then recordLastUsed(app) end
+  end)
+  rexTitleWatcher:start({ hs.uielement.watcher.titleChanged, hs.uielement.watcher.focusedWindowChanged })
+end
+
+function lastUsed()
+  local times = hs.settings.get(LAST_USED_KEY) or {}
+  times.rex, times.tmux = times.rex or {}, times.tmux or {}
+  return times
+end
+
+function lastShownInTmux(session)
+  local output = hs.execute(TMUX .. " list-sessions -F '#{session_last_attached}|#{session_name}'")
+  for line in (output or ""):gmatch("[^\n]+") do
+    local time, name = line:match("^(%d+)|(.+)$")
+    if name == session then return tonumber(time) end
+  end
+  return 0
+end
+
+function showInTmux(session)
+  local client = listClients()[1]
+  if not client then return hs.alert.show("No terminal is attached to tmux") end
+  switchClient(client, session)
 end
 
 function switchClient(client, session)
@@ -73,12 +168,14 @@ end
 
 --- Runs `tx` in the project folder to create and set up the session, without it opening VS Code
 --- or switching to the session itself.
-function createSession(folder, session, onCreated)
-  hs.alert.show("Starting tmux session " .. session)
+function createSession(folder, session, terminal, onCreated)
+  hs.alert.show("Starting " .. terminal .. " session " .. session)
+  local arguments = { "--session-name", session, "--detach" }
+  if terminal == "rex" then table.insert(arguments, "--rex") end
   pendingTask = hs.task.new(TX, function(exitCode, _, stderr)
     if exitCode ~= 0 then return hs.alert.show("tx failed: " .. stderr) end
     onCreated()
-  end, { "--session-name", session, "--detach" })
+  end, arguments)
     :setWorkingDirectory(folder)
     -- Hammerspoon doesn't get the shell's PATH, which tx needs to find tmux and git.
     :setEnvironment({
@@ -98,9 +195,15 @@ function projectFolder(window)
   local folder = url and url:gsub("^file://", ""):gsub("%%(%x%x)", function(hex)
     return string.char(tonumber(hex, 16))
   end)
-  while folder and folder ~= "/" do
-    folder = folder:match("^(.*)/[^/]+$")
-    if folder and folder:match("[^/]+$") == window:title() then return folder end
+  return folder and folderNamed(folder, sessionName(window:title()))
+end
+
+--- The path itself, or the closest folder above it, whose name gives this session name.
+function folderNamed(path, session)
+  while path and path ~= "" do
+    local name = path:match("[^/]+$")
+    if name and sessionName(name) == session then return path end
+    path = path:match("^(.*)/[^/]*$")
   end
 end
 
