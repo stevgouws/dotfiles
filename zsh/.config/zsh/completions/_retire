@@ -1,7 +1,11 @@
 #compdef retire
 
 local -a sessions
-sessions=(${(f)"$(tmux list-sessions -F '#{session_name}' 2>/dev/null)"})
+if [[ -n "$REX_BLOCK" && -z "$TMUX" ]]; then
+  sessions=(${(f)"$(rex ls --json 2>/dev/null | jq -r '.sessions[].label')"})
+else
+  sessions=(${(f)"$(tmux list-sessions -F '#{session_name}' 2>/dev/null)"})
+fi
 
 _arguments \
   '(- *)'{-h,--help}'[show help]' \

@@ -5,10 +5,11 @@ usage() {
   cat <<'EOF'
 Usage: retire [<session>]
 
-Removes a git worktree, closes its VS Code window and kills its tmux session.
+Removes a git worktree, closes its VS Code window and kills its tmux session, or
+its Rex session when run from a Rex pane.
 Asks for the answer to a sum first. Stops if the worktree has uncommitted changes.
 
-  <session>   tmux session to retire (default: the current folder's worktree and
+  <session>   session to retire (default: the current folder's worktree and
               the session with the same name)
   -h, --help  show this help
 EOF
@@ -26,7 +27,56 @@ if [[ $# -gt 1 || ( $# -eq 1 && -z "$1" ) ]]; then
   exit 1
 fi
 
-if [[ $# -eq 1 ]]; then
+in_rex=false
+if [[ -n "${REX_BLOCK:-}" && -z "${TMUX:-}" ]]; then
+  in_rex=true
+fi
+
+# Prints the ID of the Rex session with this name.
+find_rex_session() {
+  local ids
+  ids=$(rex ls --json | jq -r --arg label "$1" '.sessions[] | select(.label == $label) | .session_id')
+  if [[ -z "$ids" ]]; then
+    echo "No Rex session called '$1'" >&2
+    return 1
+  fi
+  if [[ "$ids" == *$'\n'* ]]; then
+    echo "More than one Rex session is called '$1'" >&2
+    return 1
+  fi
+  echo "$ids"
+}
+
+# Prints the worktree with the same name as the Rex session. Rex doesn't store the
+# folder a session started in, so this looks at the folders its panes are in now.
+find_rex_worktree() {
+  local pane folder worktree name
+  while read -r pane; do
+    folder=$(rex block call -s "$1" -b "$pane" process 2>/dev/null | jq -r '.foreground.cwd // empty') || continue
+    worktree=$(git -C "$folder" rev-parse --show-toplevel 2>/dev/null) || continue
+    name=$(basename "$worktree")
+    if [[ "${name//[.:]/_}" == "$2" ]]; then
+      echo "$worktree"
+      return
+    fi
+  done < <(rex session inspect "$1" --json | jq -r '[.windows[] | .. | objects | .block_id? // empty] | unique[]')
+  echo "None of the panes in '$2' are in a worktree called '$2'" >&2
+  return 1
+}
+
+if [[ "$in_rex" == true ]]; then
+  if [[ $# -eq 1 ]]; then
+    session=$1
+    rex_session=$(find_rex_session "$session")
+    worktree=$(find_rex_worktree "$rex_session" "$session")
+  else
+    worktree=$PWD
+    session=$(basename "$worktree")
+    # tx names sessions this way.
+    session=${session//[.:]/_}
+    rex_session=$(find_rex_session "$session")
+  fi
+elif [[ $# -eq 1 ]]; then
   session=$1
   if ! tmux has-session -t "=$session" 2>/dev/null; then
     echo "No tmux session called '$session'" >&2
@@ -69,6 +119,10 @@ on run argv
 	end tell
 end run
 APPLESCRIPT
+
+if [[ "$in_rex" == true ]]; then
+  exec rex kill "$rex_session"
+fi
 
 if [[ $# -eq 0 ]]; then
   tmux switch-client -t dotfiles
