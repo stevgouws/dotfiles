@@ -22,7 +22,8 @@ function navigate(key, direction)
   if not pcall(vim.cmd.wincmd, key) then return end
   if vim.api.nvim_get_current_win() ~= window then return end
 
-  vim.system({ "rex", "focus", direction, "-s", vim.env.REX_BLOCK })
+  -- focus_pane is defined in ~/.config/rex/init.lua.
+  vim.system({ "rex", "do", "focus_pane", "direction=" .. direction, "-s", vim.env.REX_BLOCK })
 end
 
 return M
