@@ -1,0 +1,12 @@
+#!/usr/bin/env sh
+# Opens the link picker or the file picker for a pane, in a popup on the given client.
+#
+# Usage: pane-picker-popup <client> <pane> link|file
+
+case $3 in
+  link) title=" Links " ;;
+  file) title=" Files " ;;
+esac
+
+tmux display-popup -c "$1" -E -w 80% -h 45% -T "$title" -d "$(tmux display -p -t "$2" '#{pane_current_path}')" \
+  "tmux capture-pane -epJ -t '$2' -S - | tail -n 1000 | '$HOME/.config/tmux/scripts/pane-picker' $3"

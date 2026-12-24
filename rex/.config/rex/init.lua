@@ -177,6 +177,76 @@ for key, direction in pairs({ h = "left", j = "down", k = "up", l = "right" }) d
   end)
 end
 
+-- Link and file pickers
+local PANE_PICKER = os.getenv("HOME") .. "/.config/tmux/scripts/pane-picker"
+local MAX_LINES = 1000
+-- Comfortably more than 1,000 lines take up, colours included.
+local MAX_BYTES = 256 * 1024
+
+local function last_lines(text, count)
+  local starts = { 1 }
+  for newline in text:gmatch("()\n") do table.insert(starts, newline + 1) end
+  return text:sub(starts[math.max(1, #starts - count + 1)])
+end
+
+--- The last MAX_LINES lines of the pane's output, with the escape codes that hold the targets of links hidden behind text.
+local function recent_output()
+  local result, err = rex.block.call(TERMINAL, "format", { format = "vt", unwrap = true, trim = true, max_bytes = MAX_BYTES })
+  if not result then error(err, 0) end
+  if not result.id then return last_lines(result.content, MAX_LINES) end
+  -- The first reply holds the oldest output, so read the end of it separately.
+  local parts, offset = {}, result.total - MAX_BYTES
+  repeat
+    local part
+    part, err = rex.block.call(TERMINAL, "blob_read", { id = result.id, offset = offset, max_bytes = MAX_BYTES })
+    if not part then error(err, 0) end
+    table.insert(parts, part.data)
+    offset = offset + #part.data
+  until part.eof or #part.data == 0
+  return last_lines(table.concat(parts), MAX_LINES)
+end
+
+--- Opens the picker that tmux uses too, in a floating pane.
+local function open_picker(kind)
+  local process = rex.block.call(TERMINAL, "process", {})
+  local output_file = os.tmpname()
+  local file = assert(io.open(output_file, "w"))
+  file:write(recent_output())
+  file:close()
+
+  local _, err = rex.session.new_layer{
+    bounds = { 0.1, 0.25, 0.8, 0.5 },
+    focus = true,
+    layout = rex.layout.block{
+      flavor = "com.superlogical.terminal.shell",
+      options = {
+        shell = "none",
+        command = { "/bin/sh", "-c", '"$0" "$1" <"$2"; rm -f "$2"', PANE_PICKER, kind, output_file },
+        cwd = process and process.foreground and process.foreground.cwd,
+        path_prepend = { "/opt/homebrew/bin" },
+      },
+    },
+  }
+  if err then
+    os.remove(output_file)
+    error(err, 0)
+  end
+end
+
+rex.action{
+  name = "open_link",
+  title = "Open Link from Pane…",
+  run = function() open_picker("link") end,
+}
+rex.bind("ctrl+alt+shift+u", "open_link")
+
+rex.action{
+  name = "open_file",
+  title = "Open File from Pane…",
+  run = function() open_picker("file") end,
+}
+rex.bind("ctrl+alt+shift+f", "open_file")
+
 -- Alacritty
 rex.bind("ctrl+alt+shift+enter", "session.switch")
 rex.bind("ctrl+alt+shift+w", "pane.go_to")

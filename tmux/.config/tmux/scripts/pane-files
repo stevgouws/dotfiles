@@ -1,0 +1,129 @@
+#!/usr/bin/env sh
+# Finds the files mentioned in terminal output, and opens them. The file pickers in tmux and Rex use it.
+#
+# Usage: pane-files list <folder>   Reads terminal output, colours included, and prints a line per file
+#                                   that exists, newest first: its full path, a tab, then the text to
+#                                   show. Both end in the line number if there was one, e.g. ":42".
+#                                   Relative paths are looked up from the folder.
+#        pane-files open <file>     Folders open in Finder, HTML files in Chrome, images in Preview,
+#                                   videos in QuickTime Player, and other files in VS Code.
+
+main() {
+  case $1 in
+    list) list_files "$2" ;;
+    open) open_file "$2" ;;
+  esac
+}
+
+list_files() {
+  find_paths | while IFS='	' read -r path line; do
+    [ "$line" = - ] && line=
+    shown=$path
+    case $path in
+      "~"/*) path="$HOME/${path#"~"/}" ;;
+      /*) ;;
+      *) path="$1/$path" ;;
+    esac
+    [ -e "$path" ] || continue
+    case $shown in "$HOME"/*) shown="~${shown#"$HOME"}" ;; esac
+    printf '%s\t%s\n' "$path$line" "$shown$line"
+  done | awk -F '\t' '!seen[$1]++'
+}
+
+# Prints everything that might be a path, newest first, as the path, a tab, then ":<line number>" or "-".
+# Whether it exists is checked afterwards, so this can be generous.
+find_paths() {
+  LC_ALL=C awk '
+    function decode(text, result) {
+      while (match(text, /%[0-9A-Fa-f][0-9A-Fa-f]/)) {
+        result = result substr(text, 1, RSTART - 1) \
+          sprintf("%c", 16 * hex(substr(text, RSTART + 1, 1)) + hex(substr(text, RSTART + 2, 1)))
+        text = substr(text, RSTART + 3)
+      }
+      return result text
+    }
+
+    function hex(digit) { return index("0123456789abcdef", tolower(digit)) - 1 }
+
+    # Turns links hidden behind text into the path they point to, or nothing when it is not a file.
+    # A space in a path becomes \001, so the path stays one word.
+    function show_hidden_paths(text, result, start, rest, path) {
+      while (match(text, /\033\]8;[^;\033]*;[^\033]*\033\\/)) {
+        start = RSTART
+        rest = substr(text, RSTART + RLENGTH)
+        path = substr(text, RSTART + 4, RLENGTH - 6)
+        sub(/^[^;]*;/, "", path)
+        if (path ~ /^file:\/\//) {
+          sub(/^file:\/\/[^\/]*/, "", path)
+          path = decode(path)
+          gsub(/ /, "\001", path)
+          path = " " path " "
+        } else path = ""
+        result = result substr(text, 1, start - 1) path
+        text = rest
+      }
+      return result text
+    }
+
+    function add(word, line) {
+      sub(/^[[("'\''`<{]+/, "", word)
+      sub(/[]).,;:!?"'\''`>}]+$/, "", word)
+      line = "-"
+      if (match(word, /:[0-9]+(:[0-9]+)?/)) {
+        line = substr(word, RSTART, RLENGTH)
+        word = substr(word, 1, RSTART - 1)
+      }
+      if (word ~ /:\/\// || word !~ /[a-zA-Z0-9_]/) return
+      if (word !~ /\// && word !~ /[^.]\.[a-zA-Z0-9]+$/ && word !~ /^\.[a-zA-Z]/) return
+      sub(/^(\.\/)+/, "", word)
+      gsub("\001", " ", word)
+      paths[++count] = word "\t" line
+    }
+
+    # Also tries the parts of a word like Update(src/app.ts) or path="a.txt".
+    function add_word(word, parts, total, i) {
+      total = split(word, parts, /[][(){}<>"'\''`=,|]+/)
+      if (total > 1) for (i = 1; i <= total; i++) add(parts[i])
+      add(word)
+    }
+
+    {
+      gsub(/\r/, "")
+      gsub(/\033\[[0-9;:?]*[a-zA-Z]/, "")
+      words_total = split(show_hidden_paths($0), words)
+      # A path that a program like Claude Code has split over two lines.
+      if (previous != "" && words_total) add_word(previous words[1])
+      for (i = 1; i <= words_total; i++) add_word(words[i])
+      previous = words_total ? words[words_total] : ""
+    }
+
+    END { for (i = count; i > 0; i--) if (!seen[paths[i]]++) print paths[i] }
+  '
+}
+
+open_file() {
+  # Rex starts this without Homebrew in the PATH, where the `code` command is.
+  PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+  path=$1
+  line=""
+
+  # Split off a line number, e.g. "app.ts:42" or "app.ts:42:7".
+  if printf '%s' "$path" | grep -Eq ':[0-9]+(:[0-9]+)?$'; then
+    line=":${path#*:}"
+    path=${path%%:*}
+  fi
+
+  if [ -d "$path" ]; then
+    open "$path"
+    return
+  fi
+
+  case $(printf '%s' "${path##*.}" | tr '[:upper:]' '[:lower:]') in
+    html | htm) open -a "Google Chrome" "$path" ;;
+    png | jpg | jpeg | gif | heic | webp | tiff | bmp) open -a Preview "$path" ;;
+    mp4 | mov | m4v) open -a "QuickTime Player" "$path" ;;
+    *) code -g "$path$line" >/dev/null 2>&1 ;;
+  esac
+}
+
+main "$@"

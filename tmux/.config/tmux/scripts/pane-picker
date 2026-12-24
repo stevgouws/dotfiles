@@ -1,0 +1,34 @@
+#!/usr/bin/env sh
+# Lists the links or files mentioned in terminal output with fzf, newest first, and opens the chosen one.
+# Used in tmux by pane-picker-popup, and in Rex by ~/.config/rex/init.lua.
+#
+# Usage: pane-picker link|file <terminal output
+#
+# Relative file paths are looked up from the folder this runs in.
+scripts=${0%/*}
+
+case $1 in
+  link) items=$("$scripts/pane-links") ;;
+  file) items=$("$scripts/pane-files" list "$PWD") ;;
+esac
+
+# The header is padding above the list while the text field is hidden.
+header=' '
+[ -n "$items" ] || header="No $1s in this pane"
+
+# Works like Vim, the same as session-switcher: it opens in normal mode, with the text field hidden and
+# these keys as commands. i or / shows the text field and turns the commands off, so the letters can be
+# typed. Esc goes back to normal mode and keeps the list filtered, and in normal mode it closes the picker.
+normal_mode_keys='j,k,q,i,/'
+type_text="hide-header+show-input+unbind($normal_mode_keys)"
+escape="if [ \"\$FZF_INPUT_STATE\" = hidden ]; then echo abort; else echo 'hide-input+show-header+rebind($normal_mode_keys)'; fi"
+
+chosen=$(printf '%s' "$items" |
+  SHELL=/bin/sh fzf --ansi --layout=reverse --no-sort --delimiter '\t' --with-nth 2 --bind enter:accept-non-empty \
+    --no-input --header "$header" --bind "j:down,k:up,q:abort,i:$type_text,/:$type_text" --bind "esc:transform:$escape") || exit 0
+chosen=${chosen%%	*}
+
+case $1 in
+  link) open "$chosen" ;;
+  file) "$scripts/pane-files" open "$chosen" ;;
+esac

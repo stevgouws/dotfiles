@@ -91,11 +91,18 @@ mods = "Alt|Shift"
 chars = "\u001b[5;30002~"
 
 # Send a custom escape sequence for Ctrl+Option+Shift+U.
-# tmux maps this sequence to User3, which opens the link under the cursor in copy mode.
+# tmux maps this sequence to User3, which opens the link picker.
 [[keyboard.bindings]]
 key = "U"
 mods = "Control|Alt|Shift"
 chars = "\u001b[5;30003~"
+
+# Send a custom escape sequence for Ctrl+Option+Shift+F.
+# tmux maps this sequence to User4, which opens the file picker.
+[[keyboard.bindings]]
+key = "F"
+mods = "Control|Alt|Shift"
+chars = "\u001b[5;30004~"
 
 # Ctrl+Shift+Alt+k: accept the suggestion and run it, in both zsh-autosuggestions
 # and Claude Code. Sends Right arrow then Enter, because Right arrow at the end

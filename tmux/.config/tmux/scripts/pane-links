@@ -1,0 +1,53 @@
+#!/usr/bin/env sh
+# Finds the links in terminal output, colours included, read from stdin. Prints a line per link, newest
+# first and without repeats: its address, a tab, then the text to show for it. A link hidden behind text,
+# like a Markdown link in Claude Code, shows its text and then its address. Links to files are left out,
+# because pane-files finds those.
+
+awk '
+  function add(url, label) {
+    gsub(/[[:space:]]+/, " ", label)
+    if (label ~ /:\/\//) label = ""
+    # A link that wraps over several lines comes through as one link per line.
+    if (count && urls[count] == url && labels[count] != "" && label != "" && labels[count] != label) {
+      labels[count] = labels[count] " " label
+      return
+    }
+    urls[++count] = url
+    labels[count] = label
+  }
+
+  function add_plain_urls(chunk, url) {
+    while (match(chunk, /[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^[:space:]<>"`\033]+/)) {
+      url = substr(chunk, RSTART, RLENGTH)
+      chunk = substr(chunk, RSTART + RLENGTH)
+      sub(/[]).,;:!?'\''}]+$/, "", url)
+      add(url, "")
+    }
+  }
+
+  { text = text $0 "\n" }
+
+  END {
+    gsub(/\033\[[0-9;:?]*[a-zA-Z]/, "", text)
+
+    # Programs mark a hidden link as ESC ]8;;address ESC \ text ESC ]8;; ESC \
+    while (match(text, /\033\]8;[^;\033]*;[^\033]+\033\\/)) {
+      before = substr(text, 1, RSTART - 1)
+      url = substr(text, RSTART + 4, RLENGTH - 6)
+      sub(/^[^;]*;/, "", url)
+      text = substr(text, RSTART + RLENGTH)
+      label_length = index(text, "\033]8;") - 1
+      if (label_length < 0) label_length = length(text)
+      add_plain_urls(before)
+      add(url, substr(text, 1, label_length))
+      text = substr(text, label_length + 1)
+    }
+    add_plain_urls(text)
+
+    for (i = count; i > 0; i--) {
+      if (seen[urls[i]]++ || urls[i] ~ /^file:/) continue
+      shown = labels[i] == "" ? urls[i] : labels[i] "  \033[2m" urls[i] "\033[0m"
+      print urls[i] "\t" shown
+    }
+  }'
