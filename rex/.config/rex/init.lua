@@ -67,8 +67,9 @@ rex.bind("ctrl+s>b", "unread_and_back")
 -- tmux copy mode
 rex.bind("ctrl+s>[", "pane.copy_mode.enter")
 rex.bind("ctrl+s>]", "pane.paste")
-rex.bind("copy_mode/shift+k", "pane.copy_mode.move", { to = "half_page_up" })
-rex.bind("copy_mode/shift+j", "pane.copy_mode.move", { to = "half_page_down" })
+-- Outside copy mode these do nothing, so K and J still type as normal.
+rex.bind("shift+k", "pane.copy_mode.move", { to = "up", count = 20 })
+rex.bind("shift+j", "pane.copy_mode.move", { to = "down", count = 20 })
 
 local visit_count = 0
 local last_visit = {}
