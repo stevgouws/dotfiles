@@ -3,13 +3,26 @@
 --
 -- Usage: rex do watch.lua --args '{"file": "<file to write>", "folders_file": "<file to write>"}'
 --
--- Each line is "<session ID><tab><name><tab><working, 1 or 0><tab><blocked, 1 or 0>".
+-- Each line is "<session ID><tab><name><tab><working, 1 or 0><tab><blocked, 1 or 0>". Then come 4 more fields for
+-- each pane that's marked as waiting on something: colour, glyph, group and note - see ~/.config/scripts/claude-state.
 -- The folders file is written once, with a "<session ID><tab><name><tab><folder>" line for every pane.
 local TERMINAL = "com.superlogical.terminal"
 
+local MARKS = os.getenv("HOME") .. "/.local/state/claude-state/rex/"
+
 local attached = {}
 
---- What Claude is doing in a session, from the status it reports to Rex. Nil when the session has just gone.
+--- The colour, glyph, group and note that claude-state saved for a pane, or nil when it isn't marked.
+local function read_mark(block_id)
+  local file = io.open(MARKS .. block_id)
+  if not file then return nil end
+  local line = file:read("*l")
+  file:close()
+  return line and line:match("^[^\t]*\t(.*)$")
+end
+
+--- What Claude is doing in a session, from the status it reports to Rex, and the marks on its panes.
+--- Nil when the session has just gone.
 local function claude_states(session_id)
   -- Rex only answers questions about a session's panes after attaching to it.
   if not attached[session_id] then
@@ -19,16 +32,17 @@ local function claude_states(session_id)
   local result = rex.call("session.list_blocks", { session_id = session_id })
   if not result then return nil end
 
-  local states = {}
+  local states, marks = {}, {}
   for _, block in ipairs(result.blocks) do
     if block.creator_name == TERMINAL then
       local status = rex.call(TERMINAL .. ".program_status", { session_id = session_id, block_id = block.block_id, args = {} })
       for _, record in ipairs(status and status.records or {}) do
         if record.effective_app == "claude-code" then states[record.state] = true end
       end
+      table.insert(marks, read_mark(block.block_id))
     end
   end
-  return states
+  return states, marks
 end
 
 local function one_line(text) return (text:gsub("[\t\n]", " ")) end
@@ -62,11 +76,13 @@ end
 local function session_lines()
   local lines = {}
   for _, session in ipairs(assert(rex.call("session.list", {})).sessions) do
-    local states = claude_states(session.session_id)
+    local states, marks = claude_states(session.session_id)
     if states then
-      table.insert(lines, table.concat({
+      local fields = {
         session.session_id, one_line(session.label or ""), states.working and 1 or 0, states.blocked and 1 or 0,
-      }, "\t") .. "\n")
+      }
+      for _, mark in ipairs(marks) do table.insert(fields, mark) end
+      table.insert(lines, table.concat(fields, "\t") .. "\n")
     end
   end
   return table.concat(lines)

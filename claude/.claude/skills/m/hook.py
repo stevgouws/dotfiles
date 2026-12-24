@@ -1,7 +1,7 @@
 """Shows the session's state in big letters, in the state's colour, when it changes. Runs for two hooks:
 
 UserPromptSubmit: answers these commands without sending the prompt to the model. Sets the state with
-~/.config/scripts/claude-state, so the tmux session picker and status bar show its glyph too.
+~/.config/scripts/claude-state, so the session pickers and the tmux status bar show its glyph too.
   /w [what] [note]    waiting for something, e.g. `/w deploy` or `/w reply Alby`
   /me [what] [note]   the user's move: `/me` is something to review
   /m merged [note]    merged
@@ -78,7 +78,7 @@ def state_names():
 
 def set_state(state, note):
     subprocess.run([CLAUDE_STATE_SCRIPT, "set", state, note], check=False)
-    # There's no announcement outside tmux.
+    # There's no announcement outside tmux and Rex.
     announcement = take_announcement() or (state, LIGHT_BLUE, note)
     stop_with(big_letters(*announcement) + PADDING)
 

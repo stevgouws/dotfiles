@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Marks what a Claude session is waiting on, so the tmux session picker and status bar can show it.
+# Marks what a Claude session is waiting on, so the session pickers in tmux and Rex, and the tmux status bar, can show it.
 #
 # The colour says whose move it is (the state's group) and the glyph says what it's waiting on.
 # An optional note says more, e.g. who, and the picker shows it for the highlighted session.
@@ -7,6 +7,10 @@
 # Setting a state writes @claude_state_* options on the session's tmux window. The status bar and
 # picker only read those, so adding a state is one line in STATES below. Keeping them on the window
 # means they disappear with the window, so nothing goes stale.
+#
+# Rex can't store options like that, so there each pane's state is a file in REX_STATES, named after the pane:
+# "<state><tab><colour as r;g;b><tab><glyph><tab><group><tab><note>". Its session picker only reads the files
+# of panes that are still open.
 #
 # Usage: claude-state set <state> [note]
 #        claude-state clear
@@ -63,14 +67,16 @@ claude|#94d3bd
 OPTIONS="@claude_state @claude_state_glyph @claude_state_group @claude_state_note
 @claude_state_rgb @claude_state_colour"
 
+REX_STATES="$HOME/.local/state/claude-state/rex"
+
 main() {
   case "${1:-}" in
     names) state_names; return ;;
     sync-needs-answer) sync_needs_answer; return ;;
   esac
 
-  # Outside tmux (or a Claude not started in tmux) there's nowhere to show it.
-  [[ -n "${TMUX_PANE:-}" ]] || return 0
+  # Outside tmux and Rex there's nowhere to show it.
+  [[ -n "${TMUX_PANE:-}${REX_BLOCK:-}" ]] || return 0
 
   case "${1:-}" in
     set) shift; set_state "$@" ;;
@@ -98,6 +104,13 @@ set_state() {
   colour="$(group_colour "$group")"
   rgb="$(hex_to_rgb "$colour")"
 
+  if in_rex; then
+    mkdir -p "$REX_STATES"
+    printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$rgb" "$glyph" "$group" "$note" >"$REX_STATES/$REX_BLOCK"
+    printf '%s\t%s\t%s\n' "$label" "$rgb" "$note" >"$REX_STATES/$REX_BLOCK.announcement"
+    return
+  fi
+
   set_option @claude_state "$name"
   set_option @claude_state_glyph "$glyph"
   set_option @claude_state_group "$group"
@@ -108,12 +121,21 @@ set_state() {
   tmux set -p -t "$TMUX_PANE" -- @claude_state_announcement "$label"$'\t'"$rgb"$'\t'"$note"
 }
 
+# Tmux wins when it's running inside Rex, because that's the picker you'd see.
+in_rex() {
+  [[ -z "${TMUX_PANE:-}" ]]
+}
+
 set_option() {
   tmux set -w -t "$TMUX_PANE" -- "$1" "$2"
 }
 
 clear_state() {
   local option
+  if in_rex; then
+    rm -f "$REX_STATES/$REX_BLOCK" "$REX_STATES/$REX_BLOCK.announcement"
+    return
+  fi
   for option in $OPTIONS; do
     tmux set -wu -t "$TMUX_PANE" "$option"
   done
@@ -122,6 +144,12 @@ clear_state() {
 
 take_announcement() {
   local announcement
+  if in_rex; then
+    [[ -f "$REX_STATES/$REX_BLOCK.announcement" ]] || return 0
+    cat "$REX_STATES/$REX_BLOCK.announcement"
+    rm -f "$REX_STATES/$REX_BLOCK.announcement"
+    return
+  fi
   announcement="$(tmux show -pqv -t "$TMUX_PANE" @claude_state_announcement)"
   [[ -n "$announcement" ]] || return 0
   tmux set -pu -t "$TMUX_PANE" @claude_state_announcement
@@ -133,7 +161,11 @@ on_prompt() {
   prompt="$(jq -r '.prompt // ""' 2>/dev/null || true)"
   # /w, /me and /m set the state themselves (skills/m/hook.py), so they mustn't count as the user coming back.
   [[ "$prompt" =~ ^[[:space:]]*/(w|me|m|mark)([[:space:]]|$) ]] && return 0
-  current="$(tmux show -wv -t "$TMUX_PANE" @claude_state 2>/dev/null || true)"
+  if in_rex; then
+    current="$(cut -f 1 "$REX_STATES/$REX_BLOCK" 2>/dev/null || true)"
+  else
+    current="$(tmux show -wv -t "$TMUX_PANE" @claude_state 2>/dev/null || true)"
+  fi
   [[ -n "$current" ]] || return 0
   if grep -q "^${current}|.*|on-prompt$" <<<"$STATES"; then
     clear_state

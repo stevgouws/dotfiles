@@ -229,6 +229,7 @@ local function open_picker(kind, block_id)
       flavor = "com.superlogical.terminal.shell",
       options = {
         shell = "none",
+        login = false,
         command = { "/bin/sh", "-c", PICKER_COMMAND, PANE_PICKER, kind, output_file, block_id },
         cwd = process and process.foreground and process.foreground.cwd,
         path_prepend = { "/opt/homebrew/bin" },
@@ -282,6 +283,7 @@ rex.action{
         flavor = "com.superlogical.terminal.shell",
         options = {
           shell = "none",
+          login = false,
           command = { SESSION_PICKER, ctx.session_id, ctx.block_id, ctx.client_id },
           path_prepend = { "/opt/homebrew/bin" },
         },

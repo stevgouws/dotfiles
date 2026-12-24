@@ -4,15 +4,18 @@
 #
 # Usage: list <current session ID> [spinner frame, 0 to 9]
 #
-# Each line is "<session ID><tab><what fzf shows><tab><spinner frame><tab><name>". The spinner frame is
+# Each line is "<session ID><tab><what fzf shows><tab><spinner frame><tab><name><tab><notes>". The spinner frame is
 # empty when no session has a spinner, so there's nothing to animate.
 #
 # A spinner to the left of the name means Claude is working in that session. A question mark on the right
 # means Claude is blocked on a permission prompt or a question. A purple spinner means the picker is opening
 # something for that session, e.g. its pull request - see ~/.config/tmux/scripts/session-switcher-open.
 #
-# The current session comes first, in green. Then come the ones where Claude is blocked, and then the most
-# recently used. When $PICKER_STATE/order exists, the sessions keep the order in that file.
+# After that comes what each Claude is waiting on, if anything: its note, shortened to fit, and a glyph in the
+# colour for whose move it is - see ~/.config/scripts/claude-state.
+#
+# The current session comes first, in green. Then come the ones where it's your turn, including where Claude is
+# blocked, and then the most recently used. When $PICKER_STATE/order exists, the sessions keep the order in that file.
 columns=${FZF_COLUMNS:-$(stty size </dev/tty 2>/dev/null | cut -d ' ' -f 2)}
 
 touch "$PICKER_RECENT"
@@ -32,6 +35,14 @@ LC_ALL=C awk -F '\t' -v current="$1" -v frame="${2:-0}" -v width="$((${columns:-
     gsub(/[\200-\277]/, "", text)
     return length(text)
   }
+  function shorten(text, max,   i, seen) {
+    if (count_columns(text) <= max) return text
+    if (max < 4) return ""
+    for (i = 1; i <= length(text); i++) {
+      if (substr(text, i, 1) !~ /[\200-\277]/ && ++seen == max) break
+    }
+    return substr(text, 1, i - 1) "…"
+  }
   BEGIN {
     # The braille spinner characters, written as UTF-8 bytes.
     split("\240\213 \240\231 \240\271 \240\270 \240\274 \240\264 \240\246 \240\247 \240\207 \240\217", spinner, " ")
@@ -45,21 +56,46 @@ LC_ALL=C awk -F '\t' -v current="$1" -v frame="${2:-0}" -v width="$((${columns:-
     spinning = $3 || ($1 in opening)
     left = spinning ? "\033[38;2;" spinner_colour "m\342" spinner[frame + 1] "\033[0m " : "  "
     name = ($1 == current) ? "\033[38;2;148;211;189m" $2 "\033[0m" : $2
-    line = left name
+    # The spinner to the left of the name takes 2 columns, with the space after it.
+    name_width = count_columns($2) + 2
+
+    right = ""; right_width = 0; notes = ""; your_turn = $4
     if ($4) {
-      gap = width - count_columns($2) - 3
-      if (gap < 1) gap = 1
       # fa-question from the Nerd Font, written as UTF-8 bytes.
-      line = line sprintf("%" gap "s", "") "\033[38;2;233;191;79m\357\204\250\033[0m"
+      right = "\033[38;2;233;191;79m\357\204\250\033[0m"
+      right_width = 1
+    }
+    marks = int((NF - 4) / 4)
+    # What the name and the glyphs leave over, with 2 columns after the name and 1 on each side of a glyph.
+    note_width = marks ? int((width - name_width - 2 - ($4 ? 2 : 0)) / marks) - 3 : 0
+    for (i = 0; i < marks; i++) {
+      field = 5 + i * 4
+      if ($(field + 2) == "your-turn") your_turn = 1
+      note = $(field + 3)
+      if (note != "") notes = notes (notes != "" ? " · " : "") note
+      if (right != "") { right = right " "; right_width++ }
+      short_note = shorten(note, note_width)
+      if (short_note != "") {
+        right = right "\033[2m" short_note "\033[0m "
+        right_width += count_columns(short_note) + 1
+      }
+      right = right "\033[38;2;" $field "m" $(field + 1) "\033[0m"
+      right_width++
+    }
+    line = left name
+    if (right != "") {
+      gap = width - name_width - right_width
+      if (gap < 1) gap = 1
+      line = line sprintf("%" gap "s", "") right
     }
     if (spinning) any_spinning = 1
 
     if ($1 == current) rank = 0
     else if (order_count) rank = ($1 in position) ? position[$1] : order_count + NR
-    else rank = ($4 ? 0 : 100000) + (($1 in recent) ? recent[$1] : recent_count + NR)
+    else rank = (your_turn ? 0 : 100000) + (($1 in recent) ? recent[$1] : recent_count + NR)
     ranks[NR] = rank
     lines[NR] = $1 "\t" line
-    names[NR] = $2
+    names[NR] = $2 "\t" notes
   }
   END {
     for (i = 1; i <= NR; i++) print ranks[i] "\t" lines[i] "\t" (any_spinning ? frame : "") "\t" names[i]

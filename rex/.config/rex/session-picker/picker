@@ -17,6 +17,10 @@ export PICKER_STATE PICKER_PANE_FOLDERS="$PICKER_STATE/pane-folders"
 trap 'kill "$watcher" 2>/dev/null; rm -rf "$PICKER_STATE"; rex focus "$pane" 2>/dev/null' EXIT
 trap 'exit 1' HUP INT TERM
 
+# Started first, because the list has to wait for it.
+rex do "$PICKER_SCRIPTS/watch.lua" --args "{\"file\": \"$PICKER_STATE/sessions\", \"folders_file\": \"$PICKER_PANE_FOLDERS\"}" >/dev/null 2>"$PICKER_STATE/error" &
+watcher=$!
+
 # Rex doesn't say which sessions were used last, so the picker remembers the ones it sees, newest first.
 remember() {
   { printf '%s\n' "$1"; grep -vxF "$1" "$PICKER_RECENT" 2>/dev/null | head -n 99; } >"$PICKER_STATE/recent"
@@ -24,8 +28,6 @@ remember() {
 }
 remember "$PICKER_CURRENT"
 
-rex do "$PICKER_SCRIPTS/watch.lua" --args "{\"file\": \"$PICKER_STATE/sessions\", \"folders_file\": \"$PICKER_PANE_FOLDERS\"}" >/dev/null 2>"$PICKER_STATE/error" &
-watcher=$!
 until [ -f "$PICKER_STATE/sessions" ]; do
   if ! kill -0 "$watcher" 2>/dev/null; then
     cat "$PICKER_STATE/error"
@@ -33,7 +35,7 @@ until [ -f "$PICKER_STATE/sessions" ]; do
     read -r _
     exit 1
   fi
-  sleep 0.02
+  sleep 0.005
 done
 
 sessions=$("$PICKER_SCRIPTS/list" "$PICKER_CURRENT")
@@ -61,8 +63,9 @@ escape="if [ \"\$FZF_INPUT_STATE\" = hidden ]; then echo abort; else echo 'hide-
 tmux_scripts="$HOME/.config/tmux/scripts"
 export PICKER_OPEN="$tmux_scripts/session-switcher-open" PICKER_HINTS="$tmux_scripts/session-switcher-hints"
 export PICKER_LINKS="${PICKER_RECENT%/*}/links"
-# nohup lets it finish when the picker is closed straight away.
-nohup "$tmux_scripts/session-switcher-links" "$PICKER_LINKS" >/dev/null 2>&1 &
+# Waits a moment so it doesn't slow the picker down while it opens. nohup lets it finish when the picker is
+# closed soon after.
+nohup sh -c 'sleep 0.3; exec "$0" "$1"' "$tmux_scripts/session-switcher-links" "$PICKER_LINKS" >/dev/null 2>&1 &
 
 # Starts opening something in the background, then reloads so its spinner shows straight away.
 open_in_background() {
@@ -89,7 +92,7 @@ session=$(printf '%s\n' "$sessions" |
     --bind 'x:execute("$PICKER_SCRIPTS/kill" {1} {4} "$PICKER_CURRENT")+'"reload-sync:$reload" --bind "X:execute($retire)+reload-sync:$reload" \
     --bind "p:$(open_in_background pr)" --bind "b:$(open_in_background jira)" --bind "t:$(open_in_background todoist)" \
     --bind "load:refresh-preview+reload-sync:$refresh" \
-    --preview '"$PICKER_HINTS" {1} "" "$PICKER_LINKS"' --preview-window 'down,3,border-top,wrap,noinfo') || exit 0
+    --preview '"$PICKER_HINTS" {1} {5} "$PICKER_LINKS"' --preview-window 'down,3,border-top,wrap,noinfo') || exit 0
 session=${session%%	*}
 [ "$session" != "$PICKER_CURRENT" ] || exit 0
 
