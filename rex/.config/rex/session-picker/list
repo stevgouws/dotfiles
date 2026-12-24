@@ -21,17 +21,21 @@
 # it's your turn, including where Claude is blocked, and then the most recently used. When $PICKER_STATE/order exists, the sessions keep the order in that file.
 columns=${FZF_COLUMNS:-$(stty size </dev/tty 2>/dev/null | cut -d ' ' -f 2)}
 
-touch "$PICKER_RECENT"
+recent=$PICKER_RECENT
+[ -f "$recent" ] || recent=/dev/null
 order=$PICKER_STATE/order
 [ -f "$order" ] || order=/dev/null
 
 # The sessions that something is being opened for, one per line.
-opening=$(cat "$PICKER_STATE"/opening.* 2>/dev/null)
+opening=
+for file in "$PICKER_STATE"/opening.*; do
+  [ -f "$file" ] && opening=$(cat "$PICKER_STATE"/opening.* 2>/dev/null) && break
+done
 export opening
 
 # fzf keeps 2 columns on the left for its pointer and 1 on the right. 2 more stay empty on the right.
 LC_ALL=C awk -F '\t' -v current="$1" -v frame="${2:-0}" -v width="$((${columns:-40} - 5))" \
-  -v order_file="$order" -v recent_file="$PICKER_RECENT" '
+  -v order_file="$order" -v recent_file="$recent" '
   # awk counts bytes, but a character like "é" is several bytes and one column wide. Every byte after the
   # first in such a character is between \200 and \277, so skipping those counts characters.
   function count_columns(text) {
@@ -108,5 +112,12 @@ LC_ALL=C awk -F '\t' -v current="$1" -v frame="${2:-0}" -v width="$((${columns:-
     names[NR] = $2 "\t" notes
   }
   END {
-    for (i = 1; i <= NR; i++) print ranks[i] "\t" lines[i] "\t" (any_spinning ? frame : "") "\t" names[i]
-  }' "$PICKER_STATE/sessions" | sort -s -n -k1,1 | cut -f2-
+    for (i = 1; i <= NR; i++) {
+      for (j = i; j > 1 && ranks[sorted[j - 1]] > ranks[i]; j--) sorted[j] = sorted[j - 1]
+      sorted[j] = i
+    }
+    for (i = 1; i <= NR; i++) {
+      row = sorted[i]
+      print lines[row] "\t" (any_spinning ? frame : "") "\t" names[row]
+    }
+  }' "$PICKER_STATE/sessions"

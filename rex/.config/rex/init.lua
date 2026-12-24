@@ -223,7 +223,7 @@ local function app_client(ctx)
   if client_info(ctx.client_id).kind ~= "cli" then return ctx.client_id end
   local result = rex.call("session.list_blocks", { session_id = ctx.session_id })
   for _, block in ipairs(result and result.blocks or {}) do
-    if block.block_id == ctx.block_id then return block.owner end
+    if block.block_id == ctx.block_id then return block.owner or ctx.client_id end
   end
   return ctx.client_id
 end
@@ -286,8 +286,15 @@ local function width_of_columns(columns, ctx, window, block_id)
   return math.min(columns / window_columns, 0.9)
 end
 
---- Runs a picker in a floating pane. Returns an error message if it fails.
-local function show_picker(window, bounds, options)
+local function session_name(session_id)
+  local result = rex.call("session.list", {})
+  for _, session in ipairs(result and result.sessions or {}) do
+    if session.session_id == session_id then return session.label end
+  end
+end
+
+--- Runs a picker in a floating pane named after the session. Returns an error message if it fails.
+local function show_picker(ctx, window, bounds, options)
   options.shell = "none"
   options.login = false
   options.path_prepend = { "/opt/homebrew/bin" }
@@ -295,7 +302,11 @@ local function show_picker(window, bounds, options)
     window_id = window and window.window_id,
     bounds = bounds,
     focus = true,
-    layout = rex.layout.block{ flavor = "com.superlogical.terminal.shell", options = options },
+    layout = rex.layout.block{
+      flavor = "com.superlogical.terminal.shell",
+      label = session_name(ctx.session_id),
+      options = options,
+    },
   }
   return err
 end
@@ -314,7 +325,7 @@ local function open_picker(kind, ctx)
 
   -- 40% of the window, or wider when that would cut the links off, e.g. on an iPad.
   local width = math.max(0.4, width_of_columns(50, ctx, window, block_id))
-  local err = show_picker(window, { (1 - width) / 2, 0.3, width, 0.3 }, {
+  local err = show_picker(ctx, window, { (1 - width) / 2, 0.3, width, 0.3 }, {
     command = { "/bin/sh", "-c", PICKER_COMMAND, PANE_PICKER, kind, output_file, block_id },
     cwd = process and process.foreground and process.foreground.cwd,
   })
@@ -340,19 +351,42 @@ rex.bind("ctrl+alt+shift+f", "open_file")
 
 -- Session picker
 local SESSION_PICKER = os.getenv("HOME") .. "/.config/rex/session-picker/picker"
+local WATCH = os.getenv("HOME") .. "/.config/rex/session-picker/watch.lua"
 -- As wide as the tmux popup.
 local SESSION_PICKER_COLUMNS = 37
+
+local WATCH_COMMAND = [[
+PATH="/opt/homebrew/bin:$PATH"
+mkdir "$1" || exit 1
+rex do "$0" --args "{\"file\": \"$1/sessions\", \"folders_file\": \"$1/pane-folders\"}" 2>"$1/error"
+[ -d "$1" ] && touch "$1/failed"
+]]
+
+--- Starts collecting what the session picker shows, and returns the folder it goes in. It runs while the
+--- picker's pane is still opening, so the list is there sooner. It stops when the picker removes the folder.
+local function start_watching()
+  local file = os.tmpname()
+  os.remove(file)
+  local folder = file .. ".picker"
+  assert(rex.exec.start({ "/bin/sh", "-c", WATCH_COMMAND, WATCH, folder }, { detach = true }))
+  return folder
+end
 
 rex.action{
   name = "session_picker",
   title = "Switch Session with Claude's Status…",
   run = function(ctx)
+    local folder = start_watching()
     local window, block_id = origin(ctx)
     local width = width_of_columns(SESSION_PICKER_COLUMNS, ctx, window, block_id)
-    local err = show_picker(window, { (1 - width) / 2, 0.25, width, 0.45 }, {
-      command = { SESSION_PICKER, ctx.session_id, block_id, app_client(ctx) },
+    local err = show_picker(ctx, window, { (1 - width) / 2, 0.25, width, 0.45 }, {
+      command = { SESSION_PICKER, ctx.session_id, block_id, app_client(ctx), folder },
     })
-    if err then error(err, 0) end
+    if err then
+      -- The folder might not have been made yet.
+      rex.exec{ "/bin/sh", "-c", 'sleep 0.5; rm -rf "$0"', folder }
+      error(err, 0)
+    end
   end,
 }
 rex.bind("ctrl+alt+shift+enter", "session_picker")

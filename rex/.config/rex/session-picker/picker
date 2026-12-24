@@ -3,39 +3,30 @@
 # The session picker for Rex: lists the sessions with fzf and switches to the chosen one. It works like
 # the tmux one in ~/.config/tmux/scripts/session-switcher. init.lua opens it in a floating pane.
 #
-# Usage: picker <current session ID> <pane it was opened from> <client ID>
+# Usage: picker <current session ID> <pane it was opened from> <client ID> <folder that watch.lua writes to>
 #
 # Switching needs Remote Control, in Rex's Settings > General.
 export PICKER_CURRENT="$1" PICKER_CLIENT="$3" PICKER_SCRIPTS="${0%/*}"
 pane=$2
 
 export PICKER_RECENT="${XDG_CACHE_HOME:-$HOME/.cache}/rex-session-picker/recent"
-mkdir -p "${PICKER_RECENT%/*}"
-PICKER_STATE=$(mktemp -d) || exit 1
-export PICKER_STATE PICKER_PANE_FOLDERS="$PICKER_STATE/pane-folders"
+export PICKER_STATE="$4" PICKER_PANE_FOLDERS="$PICKER_STATE/pane-folders"
 # Goes back to the pane the picker was opened from. Otherwise Rex picks one when the floating pane closes.
-trap 'kill "$watcher" 2>/dev/null; rm -rf "$PICKER_STATE"; rex focus "$pane" 2>/dev/null' EXIT
+trap 'rm -rf "$PICKER_STATE"; rex focus "$pane" 2>/dev/null' EXIT
 trap 'exit 1' HUP INT TERM
 
 # When you were last in each session - see remember_seen in init.lua.
 seen=$HOME/.local/state/rex-session-picker/seen
-mkdir -p "$seen"
 remember_seen() { date -u +%Y-%m-%dT%H:%M:%S >"$seen/$1"; }
-remember_seen "$PICKER_CURRENT"
-
-# Started first, because the list has to wait for it.
-rex do "$PICKER_SCRIPTS/watch.lua" --args "{\"file\": \"$PICKER_STATE/sessions\", \"folders_file\": \"$PICKER_PANE_FOLDERS\"}" >/dev/null 2>"$PICKER_STATE/error" &
-watcher=$!
 
 # Rex doesn't say which sessions were used last, so the picker remembers the ones it sees, newest first.
 remember() {
   { printf '%s\n' "$1"; grep -vxF "$1" "$PICKER_RECENT" 2>/dev/null | head -n 99; } >"$PICKER_STATE/recent"
   cp "$PICKER_STATE/recent" "$PICKER_RECENT"
 }
-remember "$PICKER_CURRENT"
 
 until [ -f "$PICKER_STATE/sessions" ]; do
-  if ! kill -0 "$watcher" 2>/dev/null; then
+  if [ -f "$PICKER_STATE/failed" ]; then
     cat "$PICKER_STATE/error"
     printf '\nPress Enter to close '
     read -r _
@@ -45,9 +36,16 @@ until [ -f "$PICKER_STATE/sessions" ]; do
 done
 
 sessions=$("$PICKER_SCRIPTS/list" "$PICKER_CURRENT")
-# Keeps every session on its row while the picker is open. Otherwise one that gets blocked would jump
-# to the top, and Enter could open the wrong session.
-printf '%s\n' "$sessions" | cut -f1 >"$PICKER_STATE/order"
+
+# None of this is needed to show the list, so it doesn't hold it up.
+{
+  # Keeps every session on its row while the picker is open. Otherwise one that gets blocked would jump
+  # to the top, and Enter could open the wrong session.
+  printf '%s\n' "$sessions" | cut -f1 >"$PICKER_STATE/order.new" && mv "$PICKER_STATE/order.new" "$PICKER_STATE/order"
+  mkdir -p "${PICKER_RECENT%/*}" "$seen"
+  remember "$PICKER_CURRENT"
+  remember_seen "$PICKER_CURRENT"
+} 2>/dev/null &
 
 # {3} is the spinner frame that's showing. It's empty when nothing is working.
 refresh='frame={3}
