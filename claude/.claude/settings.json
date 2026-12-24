@@ -1,7 +1,8 @@
 {
   "env": {
     "CLAUDE_CODE_TMUX_TRUECOLOR": "1",
-    "_ZO_DOCTOR": "0"
+    "_ZO_DOCTOR": "0",
+    "VITEST_WORKERS__OFF": "4"
   },
   "attribution": {
     "pr": ""
