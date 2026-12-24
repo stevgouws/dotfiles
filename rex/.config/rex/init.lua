@@ -50,16 +50,28 @@ rex.bind("ctrl+s>s", "session.switch")
 rex.bind("ctrl+s>shift+4", "session.rename")
 rex.bind("ctrl+s>shift+9", "session.previous")
 rex.bind("ctrl+s>shift+0", "session.next")
--- Rex can't jump to the last session, only to the last pane you were in, in any tab or session.
-rex.bind("ctrl+s>l", "client.navigate.back")
-rex.bind("ctrl+s>shift+l", "client.navigate.back")
+
+local function go_to_last_session(session_id)
+  local last, err = rex.call("focus_history.reverse", { not_session_id = session_id })
+  if err then error(err, 0) end
+  if not last.reversed then return end
+  rex.client.queue("session.select", { session_id = last.session_id, window_id = last.window_id })
+end
+
+rex.action{
+  name = "last_session",
+  title = "Go to Last Session",
+  run = function(ctx) go_to_last_session(ctx.session_id) end,
+}
+rex.bind("ctrl+s>l", "last_session")
+rex.bind("ctrl+s>shift+l", "last_session")
 
 rex.action{
   name = "unread_and_back",
-  title = "Mark Tab as Unread and Go Back",
-  run = function()
+  title = "Mark Tab as Unread and Go to Last Session",
+  run = function(ctx)
     rex.client.queue("client.tab.unread", { unread = true })
-    rex.client.queue("client.navigate.back")
+    go_to_last_session(ctx.session_id)
   end,
 }
 rex.bind("ctrl+s>b", "unread_and_back")
