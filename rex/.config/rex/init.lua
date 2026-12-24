@@ -206,8 +206,11 @@ local function recent_output()
   return last_lines(table.concat(parts), MAX_LINES)
 end
 
+-- Goes back to the pane the picker was opened from. Otherwise Rex picks one when the floating pane closes.
+local PICKER_COMMAND = '"$0" "$1" <"$2"; rm -f "$2"; rex focus "$3"'
+
 --- Opens the picker that tmux uses too, in a floating pane.
-local function open_picker(kind)
+local function open_picker(kind, block_id)
   local process = rex.block.call(TERMINAL, "process", {})
   local output_file = os.tmpname()
   local file = assert(io.open(output_file, "w"))
@@ -215,13 +218,13 @@ local function open_picker(kind)
   file:close()
 
   local _, err = rex.session.new_layer{
-    bounds = { 0.1, 0.25, 0.8, 0.5 },
+    bounds = { 0.3, 0.3, 0.4, 0.3 },
     focus = true,
     layout = rex.layout.block{
       flavor = "com.superlogical.terminal.shell",
       options = {
         shell = "none",
-        command = { "/bin/sh", "-c", '"$0" "$1" <"$2"; rm -f "$2"', PANE_PICKER, kind, output_file },
+        command = { "/bin/sh", "-c", PICKER_COMMAND, PANE_PICKER, kind, output_file, block_id },
         cwd = process and process.foreground and process.foreground.cwd,
         path_prepend = { "/opt/homebrew/bin" },
       },
@@ -236,14 +239,14 @@ end
 rex.action{
   name = "open_link",
   title = "Open Link from Pane…",
-  run = function() open_picker("link") end,
+  run = function(ctx) open_picker("link", ctx.block_id) end,
 }
 rex.bind("ctrl+alt+shift+u", "open_link")
 
 rex.action{
   name = "open_file",
   title = "Open File from Pane…",
-  run = function() open_picker("file") end,
+  run = function(ctx) open_picker("file", ctx.block_id) end,
 }
 rex.bind("ctrl+alt+shift+f", "open_file")
 
