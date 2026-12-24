@@ -9,6 +9,7 @@ fi
 
 _arguments \
   '(- *)'{-h,--help}'[show help]' \
+  "--session-name[name of the session (default: the folder's name)]:session:compadd -a sessions" \
   '--run[run a command in window 1, or tab 1 in Rex, of a new session]:command: ' \
   '--detach[create the session without opening VS Code or switching to it]' \
-  '1:session:compadd -a sessions'
+  '1:project path:_files -/'

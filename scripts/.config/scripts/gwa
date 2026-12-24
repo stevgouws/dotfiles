@@ -112,7 +112,7 @@ cp "$main_worktree/.tmux-setup.sh" . 2>/dev/null || true
 cp "$main_worktree/.rex-setup.sh" . 2>/dev/null || true
 cp "$main_worktree/.worktree-setup.sh" . 2>/dev/null || true
 
-tx_args=("$dir_name")
+tx_args=(--session-name "$dir_name")
 if [[ "$detach" == true ]]; then
   tx_args+=(--detach)
 fi

@@ -4,14 +4,14 @@ set -euo pipefail
 # Defined before argument parsing because bash functions must exist before they're called.
 usage() {
   cat <<'EOF'
-Usage: tx [session] [options]
+Usage: tx [path] [options]
 
-Open a tmux session for the current project, creating it if needed, then open
-the project in VS Code and attach to the session (or switch to it if already
-inside tmux). Run from a Rex pane, it opens a Rex session instead.
+Open a tmux session for the project at <path>, or in the current folder if no
+path is given, creating it if needed. Then open the project in VS Code and
+attach to the session (or switch to it if already inside tmux). Run from a Rex
+pane, it opens a Rex session instead.
 
-The session name defaults to the current folder's name. The project root is the
-git repo root, or the current folder outside a repo.
+The project root is the git repo root, or the folder itself outside a repo.
 
 A new session is set up with the project's .tmux-setup.sh, or
 ~/.config/tmux/default-tmux-setup.sh if the project doesn't have one. In Rex
@@ -21,12 +21,15 @@ session is left as it is.
 Switching to a Rex session needs Remote Control, in Rex's Settings > General.
 
 Options:
+  --session-name <name>
+                   Name of the session (default: the folder's name)
   --run <command>  Run <command> in window 1 (tab 1 in Rex) of a new session
   --detach         Create the session without opening VS Code or switching to it
   -h, --help       Show this help
 
-Example:
-  tx my-app --run "pnpm dev" --detach
+Examples:
+  tx ~/projects/my-app
+  tx --session-name my-app --run "pnpm dev" --detach
 EOF
 }
 
@@ -75,23 +78,33 @@ open_rex_session() {
 
 RUN_CMD=""
 SESSION=""
+TARGET_DIR=""
 DETACH=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --session-name) require_value "$1" $#; SESSION="$2"; shift 2 ;;
     --run) require_value "$1" $#; RUN_CMD="$2"; shift 2 ;;
     --detach) DETACH=true; shift ;;
     -h|--help) usage; exit 0 ;;
     -*) usage_error "Unknown option: $1" ;;
     *)
-      if [[ -z "$SESSION" ]]; then
-        SESSION="$1"; shift
+      if [[ -z "$TARGET_DIR" ]]; then
+        TARGET_DIR="$1"; shift
       else
         usage_error "Unknown argument: $1"
       fi
       ;;
   esac
 done
+
+if [[ -n "$TARGET_DIR" ]]; then
+  if [[ ! -d "$TARGET_DIR" ]]; then
+    echo "Folder not found: $TARGET_DIR" >&2
+    exit 1
+  fi
+  CDPATH="" cd -- "$TARGET_DIR"
+fi
 
 SESSION="${SESSION:-$(basename "$PWD")}"
 # tmux swaps "." and ":" in session names for "_" (e.g. "my.app" becomes

@@ -78,7 +78,7 @@ function createSession(folder, session, onCreated)
   pendingTask = hs.task.new(TX, function(exitCode, _, stderr)
     if exitCode ~= 0 then return hs.alert.show("tx failed: " .. stderr) end
     onCreated()
-  end, { session, "--detach" })
+  end, { "--session-name", session, "--detach" })
     :setWorkingDirectory(folder)
     -- Hammerspoon doesn't get the shell's PATH, which tx needs to find tmux and git.
     :setEnvironment({
