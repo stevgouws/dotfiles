@@ -6,7 +6,8 @@ usage() {
 Usage: gwa <name> [options]
 
 Create a git worktree for the current repo at ~/projects/worktrees/<repo>/<name>
-and open it in a tmux session called <name>. Run it from inside the repo.
+and open it in a tmux session called <name>, or a Rex session when run from a
+Rex pane. Run it from inside the repo.
 
 Branch used for the worktree, in order of preference:
   1. an existing local branch
@@ -16,14 +17,14 @@ Branch used for the worktree, in order of preference:
 Options:
   --branch-name <branch>  Branch to check out (default: <name>)
   --base-branch <branch>  Where a new branch starts from (default: origin/main)
-  --detach                Create the tmux session without switching to it
+  --detach                Create the session without switching to it
   --task-file <file>      Move <file> into the worktree's .git folder as
                           handover.md, for start-claude-with-handover-support
                           to send to Claude as its first prompt.
   -h, --help              Show this help
 
-Copies .tmux-setup.sh and .worktree-setup.sh from the main worktree, if present,
-and runs .worktree-setup.sh in the new session.
+Copies .tmux-setup.sh, .rex-setup.sh and .worktree-setup.sh from the main worktree,
+if present, and runs .worktree-setup.sh in the new session.
 
 Example:
   gwa fix-login --base-branch origin/develop --detach
@@ -108,6 +109,7 @@ if [[ -n "$task_file" ]]; then
 fi
 
 cp "$main_worktree/.tmux-setup.sh" . 2>/dev/null || true
+cp "$main_worktree/.rex-setup.sh" . 2>/dev/null || true
 cp "$main_worktree/.worktree-setup.sh" . 2>/dev/null || true
 
 tx_args=("$dir_name")

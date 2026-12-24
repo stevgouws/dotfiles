@@ -8,17 +8,20 @@ Usage: tx [session] [options]
 
 Open a tmux session for the current project, creating it if needed, then open
 the project in VS Code and attach to the session (or switch to it if already
-inside tmux).
+inside tmux). Run from a Rex pane, it opens a Rex session instead.
 
 The session name defaults to the current folder's name. The project root is the
 git repo root, or the current folder outside a repo.
 
 A new session is set up with the project's .tmux-setup.sh, or
-~/.config/tmux/default-tmux-setup.sh if the project doesn't have one. An
-existing session is left as it is.
+~/.config/tmux/default-tmux-setup.sh if the project doesn't have one. In Rex
+those are .rex-setup.sh and ~/.config/rex/default-rex-setup.sh. An existing
+session is left as it is.
+
+Switching to a Rex session needs Remote Control, in Rex's Settings > General.
 
 Options:
-  --run <command>  Run <command> in window 1 of a new session
+  --run <command>  Run <command> in window 1 (tab 1 in Rex) of a new session
   --detach         Create the session without opening VS Code or switching to it
   -h, --help       Show this help
 
@@ -38,6 +41,35 @@ usage_error() {
 require_value() {
   if [[ $2 -lt 2 ]]; then
     usage_error "$1 needs a value"
+  fi
+}
+
+open_rex_session() {
+  local setup="$PROJECT_ROOT/.rex-setup.sh" id created first_pane
+  [[ -e "$setup" ]] || setup="$HOME/.config/rex/default-rex-setup.sh"
+
+  id="$(rex ls --json | jq -r --arg label "$SESSION" 'first(.sessions[] | select(.label == $label) | .session_id) // empty')"
+  if [[ -z "$id" ]]; then
+    created="$(rex new "$SESSION" -c "$PROJECT_ROOT" --window dev --json)"
+    id="$(jq -r '.session_id' <<<"$created")"
+    first_pane="$(jq -r '.initial_windows[0].block_ids[0]' <<<"$created")"
+
+    if [[ -n "$RUN_CMD" ]]; then
+      rex send -s "$id" -b "$first_pane" "$RUN_CMD"
+      rex send-key -s "$id" -b "$first_pane" enter
+    fi
+    "$setup" "$id" "$PROJECT_ROOT" "$first_pane"
+  fi
+
+  if [[ "$DETACH" == true ]]; then
+    echo "Rex session '$SESSION' is ready - $PROJECT_ROOT"
+    return
+  fi
+
+  code "$PROJECT_ROOT"
+  if ! rex do session.select session_id="$id" 2>/dev/null; then
+    echo "Rex session '$SESSION' is ready, but Rex didn't switch to it. Pick it with Ctrl+S s, or turn on"
+    echo "Remote Control in Rex's Settings > General to have tx switch for you."
   fi
 }
 
@@ -66,6 +98,12 @@ SESSION="${SESSION:-$(basename "$PWD")}"
 # "my_app"), so match that here or the has-session check below never finds it.
 SESSION="${SESSION//[.:]/_}"
 PROJECT_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+
+if [[ -n "${REX_BLOCK:-}" && -z "${TMUX:-}" ]]; then
+  open_rex_session
+  exit 0
+fi
+
 PROJECT_TMUX_SETUP="$PROJECT_ROOT/.tmux-setup.sh"
 if [[ ! -e "$PROJECT_TMUX_SETUP" ]]; then
   PROJECT_TMUX_SETUP="$HOME/.config/tmux/default-tmux-setup.sh"
