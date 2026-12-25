@@ -3,45 +3,70 @@
 #
 # Usage: pane-files list <folder>   Reads terminal output, colours included, and prints a line per file
 #                                   that exists, newest first: its full path, a tab, then the text to
-#                                   show. Both end in the line number if there was one, e.g. ":42".
-#                                   Relative paths are looked up from the folder, and files inside
-#                                   it are shown relative to it. In Claude Code's output, it skips the
+#                                   show. Both end in the line number if there was one, e.g. ":42". The
+#                                   text is the file's name, with parent folders only when another file
+#                                   has the same name. Relative paths are looked up from the folder, and
+#                                   the folder itself is left out. In Claude Code's output, it skips the
 #                                   tool calls, their results and recaps, and only looks at messages.
 #        pane-files open <file>     Folders open in Finder, HTML files in Chrome, images in Preview,
 #                                   videos in QuickTime Player, and other files in VS Code.
+#        pane-files diff <file>     Shows the file's unstaged changes in VS Code. Opens it as above when
+#                                   it has none.
 
 main() {
   case $1 in
     list) list_files "$2" ;;
     open) open_file "$2" ;;
+    diff) open_diff "$2" ;;
   esac
 }
 
 list_files() {
-  find_paths | add_partial_matches "$1" | while IFS='	' read -r path line partial_name; do
-    [ -n "$partial_name" ] && [ -n "$found" ] && continue
+  find_paths | add_partial_matches "$1" | while IFS='	' read -r path line partial_match; do
+    [ -n "$partial_match" ] && [ -n "$found" ] && continue
     [ "$line" = - ] && line=
-    shown=$path
     case $path in
       "~"/*) path="$HOME/${path#"~"/}" ;;
       /*) ;;
       *) path="$1/$path" ;;
     esac
-    [ -n "$partial_name" ] || found=
+    [ -n "$partial_match" ] || found=
     [ -e "$path" ] || continue
-    [ -n "$partial_name" ] || found=1
-    case $path in
-      "$1"/*) shown=${path#"$1"/} ;;
-      "$HOME"/*) shown="~${path#"$HOME"}" ;;
-    esac
-    shown=${partial_name:-$shown}
-    printf '%s\t%s\n' "$path$line" "$shown$line"
-  done | awk -F '\t' '!seen[$1]++'
+    [ -n "$partial_match" ] || found=1
+    # The shell prompt shows the folder you're in, so it would nearly always be at the top of the list.
+    [ "$path" -ef "$1" ] && continue
+    printf '%s\t%s\n' "${path%/}" "$line"
+  done | add_short_names
+}
+
+# Turns each path and line number into the full path, a tab, then the name to show. When several files have
+# the same name, it adds as many parent folders as it takes to tell them apart, e.g. "auth/index.ts".
+add_short_names() {
+  LC_ALL=C awk -F '\t' '
+    seen[$0]++ { next }
+    { path[++count] = $1; line[count] = $2 }
+    !counted[$1]++ {
+      for (name = last_parts($1, ""); name != $1; name = last_parts($1, name)) files_ending_in[name]++
+    }
+    END {
+      for (i = 1; i <= count; i++) {
+        name = last_parts(path[i], "")
+        while (name != path[i] && files_ending_in[name] > 1) name = last_parts(path[i], name)
+        print path[i] line[i] "\t" name line[i]
+      }
+    }
+
+    # The end of the path with one more folder than the name has, or only the file name when it is empty.
+    function last_parts(path, name, rest) {
+      rest = name == "" ? path : substr(path, 1, length(path) - length(name) - 1)
+      return match(rest, /[^\/]+$/) ? substr(path, RSTART) : path
+    }
+  '
 }
 
 # Adds the files in the folder's Git repo that end in each path, for when only the end of a path was
-# mentioned, e.g. "auth/user.ts" for "src/auth/user.ts". They come after the path itself, with the name to
-# show as a third column: the path as it was mentioned, or the full one when several files match.
+# mentioned, e.g. "auth/user.ts" for "src/auth/user.ts". They come after the path itself, with "partial" as a
+# third column.
 # A path that more than 5 files end in, like "index.ts", is too vague to be useful.
 add_partial_matches() {
   {
@@ -63,8 +88,7 @@ add_partial_matches() {
         print mentions[i]
         if (total[path[i]] > 5) continue
         for (j = 1; j <= total[path[i]]; j++) {
-          match_path = matches[path[i], j]
-          print match_path "\t" line[i] "\t" (total[path[i]] == 1 ? path[i] : match_path)
+          print matches[path[i], j] "\t" line[i] "\tpartial"
         }
       }
     }
@@ -181,6 +205,42 @@ open_file() {
       [ -z "$line" ] || nohup code -g "$path$line" >/dev/null 2>&1 &
       ;;
   esac
+}
+
+open_diff() {
+  path=$(realpath "$(printf '%s' "$1" | sed -E 's/:[0-9]+(:[0-9]+)?$//')")
+  if [ -d "$path" ] || [ -z "$(git -C "${path%/*}" diff --name-only -- "$path" 2>/dev/null)" ]; then
+    open_file "$1"
+    return
+  fi
+
+  open -a "Visual Studio Code" "$path"
+  # Only VS Code's own command shows a diff you can stage from, and it can't be run from outside. So this
+  # presses its shortcut, Option+G then C, once VS Code shows the file. It gives up after 5 seconds.
+  /opt/homebrew/bin/hs -t 4 -c '
+    local path = _cli._args[#_cli._args]
+    local tries = 0
+
+    local function shows_file()
+      local app = hs.application.frontmostApplication()
+      local window = app and app:bundleID() == "com.microsoft.VSCode" and app:focusedWindow()
+      local url = window and hs.axuielement.windowElement(window):attributeValue("AXDocument")
+      if not url then return false end
+      local shown = url:gsub("^file://", ""):gsub("%%(%x%x)", function(code) return string.char(tonumber(code, 16)) end)
+      return hs.fs.pathToAbsolute(shown) == path
+    end
+
+    -- Global, so that Lua does not clean the timer up while it is still waiting.
+    paneFilesDiffTimer = hs.timer.doEvery(0.1, function()
+      tries = tries + 1
+      local ready = shows_file()
+      if not ready and tries < 50 then return end
+      paneFilesDiffTimer:stop()
+      if not ready then return end
+      hs.eventtap.keyStroke({ "alt" }, "g")
+      hs.eventtap.keyStroke({}, "c")
+    end)
+  ' -- "$path" </dev/null >/dev/null
 }
 
 main "$@"
