@@ -107,7 +107,9 @@ Write comments for the next reader of the code, not for the person who asked for
 
 ## File layout
 
-- Put new module-level helper functions at the bottom of the file, below the main export (class, component, handler) that uses them, so the file reads from the overview down into the detail. Use `function` declarations so they're hoisted. Only put a helper above its caller when it has to be, e.g. a `const` that runs when the module loads.
+- When a new helper function is only used by one function (or component, hook or effect), define it inside that function, at the bottom, so its scope is clear. Keep it outside only for a good reason, e.g. a test imports it, or it would make the outer function hard to follow.
+- Put new helpers that several functions use at the bottom of the file, below the main export (class, component, handler) that uses them, so the file reads from the overview down into the detail.
+- Use `function` declarations for helpers so they're hoisted. Only put a helper above its caller when it has to be, e.g. a `const` that runs when the module loads.
 - Leave existing helpers and components where they are and as they're declared (don't move them to the bottom or turn a `const` into a `function`) when changing a file for another reason, so the diff only shows the real change.
 
 ## Git
