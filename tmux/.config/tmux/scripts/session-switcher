@@ -65,8 +65,9 @@ open_in_background() {
 
 # fzf turns a loading spinner of its own next to the count, and has no option to leave it out. Giving it
 # the terminal's background colour, from alacritty.toml, hides it.
+# The empty marker takes out a column that fzf keeps for marking several items, which this doesn't use.
 session=$(printf '%s\n' "$sessions" |
-  SHELL=/bin/sh fzf --ansi --color "pointer:$your_turn_colour,spinner:#1a1a19" --layout=reverse --bind enter:accept-non-empty --delimiter '\t' --with-nth 2 \
+  SHELL=/bin/sh fzf --ansi --color "pointer:$your_turn_colour,spinner:#1a1a19" --marker '' --layout=reverse --bind enter:accept-non-empty --delimiter '\t' --with-nth 2 \
     --sync --bind "start:pos(2)+unbind(result)" --bind "result:transform:$skip_current" \
     --no-input --header ' ' --bind "j:down,k:up,q:abort,i:$type_text,/:$type_text" --bind "esc:transform:$escape" \
     --bind 'x:execute("$PICKER_KILL" {1})+reload-sync("$PICKER_LIST" "$PICKER_CURRENT" "$PICKER_COLUMNS")+transform:'"$close_if_gone" \

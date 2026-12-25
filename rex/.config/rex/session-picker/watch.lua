@@ -3,7 +3,8 @@
 --
 -- Usage: rex do watch.lua --args '{"file": "<file to write>", "folders_file": "<file to write>"}'
 --
--- Each line is "<session ID><tab><name><tab><working, 1 or 0><tab><blocked, 1 or 0><tab><unseen, 1 or 0>".
+-- Each line is "<session ID><tab><name><tab><working, background, both or 0><tab><blocked, 1 or 0><tab><unseen, 1 or 0>".
+-- Working is Claude itself, and background is something it started that's still running, e.g. a shell command.
 -- Unseen means Claude finished after you were last in the session, or you marked it as unread. Then come 4 more fields for
 -- each pane that's marked as waiting on something: colour, glyph, group and note - see ~/.config/scripts/claude-state.
 -- The folders file is written once, with a "<session ID><tab><name><tab><folder>" line for every pane.
@@ -51,7 +52,9 @@ local function claude_states(session_id)
       local status = rex.call(TERMINAL .. ".program_status", { session_id = session_id, block_id = block.block_id, args = {} })
       for _, record in ipairs(status and status.records or {}) do
         if record.effective_app == "claude-code" then
-          states[record.state] = true
+          -- Claude reports each background task separately, and only those have an ID.
+          local in_background = record.state == "working" and record.id
+          states[in_background and "background" or record.state] = true
           -- Both are UTC in the same format, so comparing them as text works. Seconds are precise enough.
           if record.state == "done" and record.updated_at:sub(1, 19) > seen then states.unseen = true end
         end
@@ -60,6 +63,11 @@ local function claude_states(session_id)
     end
   end
   return states, marks
+end
+
+local function activity(states)
+  if states.working and states.background then return "both" end
+  return states.working and "working" or states.background and "background" or 0
 end
 
 local function one_line(text) return (text:gsub("[\t\n]", " ")) end
@@ -96,7 +104,7 @@ local function session_lines()
     local states, marks = claude_states(session.session_id)
     if states then
       local fields = {
-        session.session_id, one_line(session.label or ""), states.working and 1 or 0, states.blocked and 1 or 0,
+        session.session_id, one_line(session.label or ""), activity(states), states.blocked and 1 or 0,
         states.unseen and 1 or 0,
       }
       for _, mark in ipairs(marks) do table.insert(fields, mark) end

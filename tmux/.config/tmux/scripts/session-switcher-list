@@ -8,9 +8,9 @@
 # When SESSION_ORDER holds session names, one per line, the sessions are listed in that order.
 current=$1
 frame=${3:-0}
-# fzf keeps 2 columns on the left for its pointer and 1 on the right. 2 more stay empty on the right, to
+# fzf keeps 1 column on the left for its pointer and 1 on the right. 2 more stay empty on the right, to
 # balance the space for the spinner on the left.
-width=$(($2 - 5))
+width=$(($2 - 4))
 
 # Each line is "<session name><tab><what fzf shows><tab><notes><tab><spinner frame>". fzf lists only
 # the second part, shows the highlighted session's full notes at the bottom, and
@@ -28,6 +28,8 @@ width=$(($2 - 5))
 # A spinner to the left of the name means Claude is working in that session right now. Its space is
 # there even when it's empty, so the names line up. Claude Code keeps a file per running Claude in
 # ~/.claude/sessions with its tmux pane and whether it's busy.
+# Three still dots before it mean Claude has stopped, but a command it started is still running. While Claude is
+# working, its file doesn't say whether a command is running too.
 # The same spinner in purple means the picker is opening something for that session, e.g. looking up its
 # Todoist task - see session-switcher-open.
 # An alert circle on the right means Claude is blocked on a permission prompt or a question.
@@ -138,15 +140,16 @@ tmux list-sessions -F "#{session_name}	#{session_alerts}	#{session_grouped}	#{se
     if (!is_current && $3 == "1" && $1 != $4) next
     last_used = ($5 != "") ? $5 : $6
 
-    # The spinner to the left of the name takes 2 columns, with the space after it.
-    name_width = columns($1) + 2
+    # The dots and the spinner to the left of the name take 3 columns, with the space after them.
+    name_width = columns($1) + 3
     pane_count = split($7, panes, " ")
-    working = 0; needs_answer = 0
+    working = 0; in_background = 0; needs_answer = 0
     split("", claude_windows); split("", blocked_windows)
     for (i = 1; i <= pane_count; i++) {
       split(panes[i], window_and_pane, ":")
       claude_windows[window_and_pane[1]] = 1
       if (status[window_and_pane[2]] == "busy") working = 1
+      if (status[window_and_pane[2]] == "shell") in_background = 1
       if (status[window_and_pane[2]] == "waiting") {
         needs_answer = 1
         blocked_windows[window_and_pane[1]] = 1
@@ -189,7 +192,8 @@ tmux list-sessions -F "#{session_name}	#{session_alerts}	#{session_grouped}	#{se
 
     spinner_rgb = ($1 in opening) ? "170;152;214" : claude_rgb
     if ($1 in opening) working = 1
-    left = working ? "\033[38;2;" spinner_rgb "m\342" spinner[frame + 1] "\033[0m " : "  "
+    left = in_background ? "\033[38;2;" claude_rgb "m⠸\033[0m" : " "
+    left = left (working ? "\033[38;2;" spinner_rgb "m\342" spinner[frame + 1] "\033[0m " : "  ")
     name = is_current ? "\033[38;2;148;211;189m" $1 "\033[0m" : $1
     if (right == "") line = $1 "\t" left name "\t"
     else {
