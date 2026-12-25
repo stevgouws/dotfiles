@@ -387,7 +387,7 @@ rex.action{
   title = "Open Link from Pane…",
   run = function(ctx) open_picker("link", ctx) end,
 }
-rex.bind("ctrl+alt+shift+u", "open_link")
+rex.bind("ctrl+alt+shift+l", "open_link")
 
 rex.action{
   name = "open_file",
@@ -442,9 +442,7 @@ rex.bind("ctrl+alt+shift+enter", "session_picker")
 rex.bind("ctrl+alt+shift+w", "pane.go_to")
 -- alt+v is Claude Code's voice dictation key.
 rex.bind("ctrl+alt+shift+m", "pane.send_key", { key = "alt+v" })
--- The right arrow accepts a greyed-out suggestion in zsh and Claude Code.
-rex.bind("ctrl+alt+shift+l", "pane.send_key", { key = "right" })
--- Accepts the suggestion and runs it, by sending the right arrow and then enter.
+-- Accepts a greyed-out suggestion in zsh or Claude Code and runs it, by sending the right arrow and then enter.
 rex.bind("ctrl+alt+shift+k", function()
   rex.block.call(TERMINAL, "write", { data = "\27[C\r" })
   return true

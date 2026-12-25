@@ -90,10 +90,10 @@ key = "K"
 mods = "Alt|Shift"
 chars = "\u001b[5;30002~"
 
-# Send a custom escape sequence for Ctrl+Option+Shift+U.
+# Send a custom escape sequence for Ctrl+Option+Shift+L.
 # tmux maps this sequence to User3, which opens the link picker.
 [[keyboard.bindings]]
-key = "U"
+key = "L"
 mods = "Control|Alt|Shift"
 chars = "\u001b[5;30003~"
 
@@ -111,12 +111,6 @@ chars = "\u001b[5;30004~"
 key = "k"
 mods = "Shift|Alt|Control"
 chars = "\u001b[C\r"
-
-# Ctrl+Shift+Alt+l: accept the suggestion without running it (sends Right arrow).
-[[keyboard.bindings]]
-key = "l"
-mods = "Shift|Alt|Control"
-chars = "\u001b[C"
 
 # Cmd+J -> <M-j> -> join lines in nvim
 [[keyboard.bindings]]
