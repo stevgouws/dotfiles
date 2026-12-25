@@ -172,6 +172,12 @@ move_symbolic_hotkey_out_of_the_way 81 90 # Move right a space (was Ctrl+Right) 
 # Press and hold for VScode
 defaults write com.microsoft.VSCode ApplePressAndHoldEnabled -bool false
 
+echo "Installing my VS Code extension..."
+if ! "$DOTFILES_DIR/vscode/.config/vscode/review-order/install.sh"; then
+  echo "WARNING: The Review Order extension failed to install; continuing bootstrap."
+  FAILED_STEPS+=("Review Order extension")
+fi
+
 echo "Disabling Chrome password manager in favour of Bitwarden..."
 sudo mkdir -p /Library/Managed\ Preferences
 sudo tee /Library/Managed\ Preferences/com.google.Chrome.plist >/dev/null <<'EOF'

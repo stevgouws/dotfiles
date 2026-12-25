@@ -1,0 +1,9 @@
+#compdef save-review-order
+
+local -a commands=(
+  'show:list the files left to review, in order (default)'
+  'set:save a new order, read from stdin'
+  'clear:forget the order'
+)
+
+_arguments '(- *)'{-h,--help}'[show the usage]' '1:command:{_describe command commands}'

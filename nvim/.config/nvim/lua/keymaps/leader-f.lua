@@ -89,3 +89,14 @@ end, { desc = "File: copy path with line number" })
 vim.keymap.set("v", "<leader>fl", function()
   copy_path_with_lines("v")
 end, { desc = "File: copy path with line range" })
+
+if vim.g.vscode then
+  -- From my Review Order extension, in ~/.config/vscode/review-order.
+  vim.keymap.set("n", "<leader>fn", function()
+    require("vscode").action("reviewOrder.nextFile")
+  end, { desc = "File: open next file to review" })
+
+  vim.keymap.set("n", "<leader>fp", function()
+    require("vscode").action("reviewOrder.previousFile")
+  end, { desc = "File: open previous file to review" })
+end

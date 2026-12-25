@@ -1,0 +1,40 @@
+{
+  "name": "review-order",
+  "displayName": "Review Order",
+  "description": "Steps through your unstaged changes in the order that Claude suggests.",
+  "version": "1.0.0",
+  "publisher": "steven-gouws",
+  "private": true,
+  "engines": { "vscode": "^1.90.0" },
+  "main": "./extension.js",
+  "extensionDependencies": ["vscode.git"],
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "views": {
+      "scm": [{ "id": "reviewOrder", "name": "Diff Review Order" }]
+    },
+    "viewsWelcome": [{ "view": "reviewOrder", "contents": "Nothing left to review." }],
+    "commands": [
+      { "command": "reviewOrder.next", "title": "Next Diff to Review", "category": "Review Order", "icon": "$(arrow-down)" },
+      { "command": "reviewOrder.previous", "title": "Previous Diff to Review", "category": "Review Order", "icon": "$(arrow-up)" },
+      { "command": "reviewOrder.nextFile", "title": "Next File to Review, Without the Diff", "category": "Review Order" },
+      { "command": "reviewOrder.previousFile", "title": "Previous File to Review, Without the Diff", "category": "Review Order" },
+      { "command": "reviewOrder.putTestsLast", "title": "Move Tests to the End", "category": "Review Order", "icon": "$(beaker)" },
+      { "command": "reviewOrder.putTestsBack", "title": "Put Tests Back in Order", "category": "Review Order", "icon": "$(beaker-stop)" }
+    ],
+    "menus": {
+      "view/title": [
+        { "command": "reviewOrder.previous", "when": "view == reviewOrder", "group": "navigation@1" },
+        { "command": "reviewOrder.next", "when": "view == reviewOrder", "group": "navigation@2" },
+        { "command": "reviewOrder.putTestsLast", "when": "view == reviewOrder && !reviewOrder.testsLast", "group": "navigation@3" },
+        { "command": "reviewOrder.putTestsBack", "when": "view == reviewOrder && reviewOrder.testsLast", "group": "navigation@3" }
+      ]
+    },
+    "keybindings": [
+      { "key": ", d n", "command": "reviewOrder.next", "when": "!inputFocus" },
+      { "key": ", d p", "command": "reviewOrder.previous", "when": "!inputFocus" },
+      { "key": ", f n", "command": "reviewOrder.nextFile", "when": "!inputFocus" },
+      { "key": ", f p", "command": "reviewOrder.previousFile", "when": "!inputFocus" }
+    ]
+  }
+}
