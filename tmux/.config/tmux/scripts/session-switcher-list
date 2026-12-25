@@ -21,9 +21,9 @@ width=$(($2 - 2))
 # "! 1" is from window 1. A Claude that's blocked shows only its alert circle, since the bell is about
 # the same thing. Activity and silence show as e.g. "● 2~", which means window 2 has been quiet past
 # its monitor-silence limit.
-# Before that marker comes what each Claude window is waiting on, if anything:
-# its note, shortened to fit, and a glyph in the colour for whose move it is -
-# see ~/.config/scripts/claude-state.
+# What each Claude window is waiting on, if anything, shows as a glyph after that marker, in the colour
+# for whose move it is - see ~/.config/scripts/claude-state. Its note, shortened to fit, comes before
+# all the icons.
 # A spinner to the left of the name means Claude is working in that session right now. Its space is
 # there even when it's empty, so the names line up. Claude Code keeps a file per running Claude in
 # ~/.claude/sessions with its tmux pane and whether it's busy.
@@ -162,25 +162,11 @@ tmux list-sessions -F "#{session_name}	#{session_alerts}	#{session_grouped}	#{se
     # The space each note can take: what the name, the alert and the glyphs leave
     # over, with 2 columns after the name and 1 on each side of a glyph.
     note_width = states ? int((width - name_width - 2 - (alert != "" ? columns(alert) + 1 : 0) - (needs_answer ? 2 : 0)) / states) - 3 : 0
-    right = ""; right_width = 0; notes = ""
+    right = ""; right_width = 0; notes = ""; shown_notes = ""
     if (needs_answer) {
       # md-alert_circle from the Nerd Font, written as UTF-8 bytes.
       right = "\033[38;2;" blocked_rgb "m\363\260\200\250\033[0m"
       right_width = 1
-    }
-    for (i = 0; i < states; i++) {
-      field = 8 + i * 4
-      if ($(field + 2) == "your-turn") your_turn = 1
-      note = $(field + 3)
-      if (note != "") notes = notes (notes != "" ? " · " : "") note
-      if (right != "") { right = right " "; right_width++ }
-      short_note = shorten(note, note_width)
-      if (short_note != "") {
-        right = right "\033[2m" short_note "\033[0m "
-        right_width += columns(short_note) + 1
-      }
-      right = right "\033[38;2;" $field "m" $(field + 1) "\033[0m"
-      right_width++
     }
     if (alert != "") {
       if (right != "") { right = right " "; right_width++ }
@@ -188,12 +174,27 @@ tmux list-sessions -F "#{session_name}	#{session_alerts}	#{session_grouped}	#{se
       else right = right alert
       right_width += columns(alert)
     }
+    for (i = 0; i < states; i++) {
+      field = 8 + i * 4
+      if ($(field + 2) == "your-turn") your_turn = 1
+      note = $(field + 3)
+      if (note != "") notes = notes (notes != "" ? " · " : "") note
+      short_note = shorten(note, note_width)
+      if (short_note != "") {
+        shown_notes = shown_notes "\033[2m" short_note "\033[0m "
+        right_width += columns(short_note) + 1
+      }
+      if (right != "") { right = right " "; right_width++ }
+      right = right "\033[38;2;" $field "m" $(field + 1) "\033[0m"
+      right_width++
+    }
 
     spinner_rgb = ($1 in opening) ? "170;152;214" : claude_rgb
     if ($1 in opening) working = 1
     left = in_background ? "\033[38;2;" claude_rgb "m⠸\033[0m" : " "
     left = left (working ? "\033[38;2;" spinner_rgb "m\342" spinner[frame + 1] "\033[0m " : "  ")
     name = is_current ? "\033[38;2;148;211;189m" $1 "\033[0m" : $1
+    right = shown_notes right
     if (right == "") line = $1 "\t" left name "\t"
     else {
       gap = width - name_width - right_width

@@ -13,10 +13,10 @@
 # means Claude is blocked on a permission prompt or a question. A purple spinner means the picker is opening
 # something for that session, e.g. its pull request - see ~/.config/tmux/scripts/session-switcher-open.
 #
-# After that comes what each Claude is waiting on, if anything: its note, shortened to fit, and a glyph in the
-# colour for whose move it is - see ~/.config/scripts/claude-state.
+# What each Claude is waiting on, if anything, shows as a glyph at the right edge, in the colour for whose move
+# it is - see ~/.config/scripts/claude-state. Its note, shortened to fit, comes before all the icons.
 #
-# An exclamation mark at the end means Claude has finished since you were last in that session, or you marked it
+# An exclamation mark before the glyph means Claude has finished since you were last in that session, or you marked it
 # as unread. A Claude that's blocked only shows its alert circle.
 #
 # The current session comes first, in green. Then come the ones with an exclamation mark, then the ones where
@@ -70,12 +70,18 @@ LC_ALL=C awk -F '\t' -v current="$1" -v frame="${2:-0}" -v width="$((${columns:-
     # The dots and the spinner to the left of the name take 3 columns, with the space after them.
     name_width = count_columns($2) + 3
 
-    right = ""; right_width = 0; notes = ""; your_turn = $4
+    right = ""; right_width = 0; notes = ""; shown_notes = ""; your_turn = $4
     unseen = $5 && !$4 && $1 != current
     if ($4) {
       # md-alert_circle from the Nerd Font, written as UTF-8 bytes.
       right = "\033[38;2;255;74;66m\363\260\200\250\033[0m"
       right_width = 1
+    }
+    if (unseen) {
+      if (right != "") { right = right " "; right_width++ }
+      # md-exclamation_thick from the Nerd Font, written as UTF-8 bytes.
+      right = right "\033[38;2;148;211;189m\363\261\210\270\033[0m"
+      right_width++
     }
     marks = int((NF - 5) / 4)
     # What the name and the glyphs leave over, with 2 columns after the name and 1 on each side of a glyph.
@@ -85,21 +91,16 @@ LC_ALL=C awk -F '\t' -v current="$1" -v frame="${2:-0}" -v width="$((${columns:-
       if ($(field + 2) == "your-turn") your_turn = 1
       note = $(field + 3)
       if (note != "") notes = notes (notes != "" ? " · " : "") note
-      if (right != "") { right = right " "; right_width++ }
       short_note = shorten(note, note_width)
       if (short_note != "") {
-        right = right "\033[2m" short_note "\033[0m "
+        shown_notes = shown_notes "\033[2m" short_note "\033[0m "
         right_width += count_columns(short_note) + 1
       }
+      if (right != "") { right = right " "; right_width++ }
       right = right "\033[38;2;" $field "m" $(field + 1) "\033[0m"
       right_width++
     }
-    if (unseen) {
-      if (right != "") { right = right " "; right_width++ }
-      # md-exclamation_thick from the Nerd Font, written as UTF-8 bytes.
-      right = right "\033[38;2;148;211;189m\363\261\210\270\033[0m"
-      right_width++
-    }
+    right = shown_notes right
     line = left name
     if (right != "") {
       gap = width - name_width - right_width
