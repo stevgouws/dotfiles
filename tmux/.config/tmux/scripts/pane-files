@@ -4,7 +4,9 @@
 # Usage: pane-files list <folder>   Reads terminal output, colours included, and prints a line per file
 #                                   that exists, newest first: its full path, a tab, then the text to
 #                                   show. Both end in the line number if there was one, e.g. ":42".
-#                                   Relative paths are looked up from the folder.
+#                                   Relative paths are looked up from the folder, and files inside
+#                                   it are shown relative to it. In Claude Code's output, it skips the
+#                                   tool calls, their results and recaps, and only looks at messages.
 #        pane-files open <file>     Folders open in Finder, HTML files in Chrome, images in Preview,
 #                                   videos in QuickTime Player, and other files in VS Code.
 
@@ -16,7 +18,8 @@ main() {
 }
 
 list_files() {
-  find_paths | while IFS='	' read -r path line; do
+  find_paths | add_partial_matches "$1" | while IFS='	' read -r path line partial_name; do
+    [ -n "$partial_name" ] && [ -n "$found" ] && continue
     [ "$line" = - ] && line=
     shown=$path
     case $path in
@@ -24,10 +27,48 @@ list_files() {
       /*) ;;
       *) path="$1/$path" ;;
     esac
+    [ -n "$partial_name" ] || found=
     [ -e "$path" ] || continue
-    case $shown in "$HOME"/*) shown="~${shown#"$HOME"}" ;; esac
+    [ -n "$partial_name" ] || found=1
+    case $path in
+      "$1"/*) shown=${path#"$1"/} ;;
+      "$HOME"/*) shown="~${path#"$HOME"}" ;;
+    esac
+    shown=${partial_name:-$shown}
     printf '%s\t%s\n' "$path$line" "$shown$line"
   done | awk -F '\t' '!seen[$1]++'
+}
+
+# Adds the files in the folder's Git repo that end in each path, for when only the end of a path was
+# mentioned, e.g. "auth/user.ts" for "src/auth/user.ts". They come after the path itself, with the name to
+# show as a third column: the path as it was mentioned, or the full one when several files match.
+# A path that more than 5 files end in, like "index.ts", is too vague to be useful.
+add_partial_matches() {
+  {
+    cat
+    echo
+    git -C "$1" -c core.quotePath=false ls-files --cached --others --exclude-standard 2>/dev/null
+  } | LC_ALL=C awk -F '\t' '
+    !in_repo_files && $0 == "" { in_repo_files = 1; next }
+    !in_repo_files { mentions[++count] = $0; path[count] = $1; line[count] = $2; mentioned[$1]; next }
+    {
+      rest = $0
+      while (slash = index(rest, "/")) {
+        rest = substr(rest, slash + 1)
+        if (rest in mentioned) matches[rest, ++total[rest]] = $0
+      }
+    }
+    END {
+      for (i = 1; i <= count; i++) {
+        print mentions[i]
+        if (total[path[i]] > 5) continue
+        for (j = 1; j <= total[path[i]]; j++) {
+          match_path = matches[path[i], j]
+          print match_path "\t" line[i] "\t" (total[path[i]] == 1 ? path[i] : match_path)
+        }
+      }
+    }
+  '
 }
 
 # Prints everything that might be a path, newest first, as the path, a tab, then ":<line number>" or "-".
@@ -80,6 +121,13 @@ find_paths() {
       paths[++count] = word "\t" line
     }
 
+    # Whether a line starts something in Claude Code other than a message: a recap, which starts with ※, or
+    # a tool call, e.g. "⏺ Bash(ls)". Tool calls and other status lines have a green, red or grey dot, in
+    # the colours of the Wasp theme. Messages have a white one.
+    function starts_non_message(text, plain) {
+      return plain ~ /^※/ || plain ~ /^⏺ [A-Za-z][A-Za-z0-9_ -]*\(/ || text ~ /38;2;(176;186;91|255;112;106|168;153;132)m(\033\[[0-9;]*m)*⏺/
+    }
+
     # Also tries the parts of a word like Update(src/app.ts) or path="a.txt".
     function add_word(word, parts, total, i) {
       total = split(word, parts, /[][(){}<>"'\''`=,|]+/)
@@ -89,7 +137,11 @@ find_paths() {
 
     {
       gsub(/\r/, "")
+      coloured = $0
       gsub(/\033\[[0-9;:?]*[a-zA-Z]/, "")
+      # A tool call or a recap goes on until the next message or prompt.
+      if (/^(⏺|❯|⟩|※)/) skipping = starts_non_message(coloured, $0)
+      if (skipping) { previous = ""; next }
       words_total = split(show_hidden_paths($0), words)
       # A path that a program like Claude Code has split over two lines.
       if (previous != "" && words_total) add_word(previous words[1])
@@ -122,7 +174,12 @@ open_file() {
     html | htm) open -a "Google Chrome" "$path" ;;
     png | jpg | jpeg | gif | heic | webp | tiff | bmp) open -a Preview "$path" ;;
     mp4 | mov | m4v) open -a "QuickTime Player" "$path" ;;
-    *) code -g "$path$line" >/dev/null 2>&1 ;;
+    *)
+      # The `code` command takes over a second, and `open` is instant but can't go to a line. So this
+      # opens the file first, then goes to the line in the background, even after the picker has closed.
+      open -a "Visual Studio Code" "$path"
+      [ -z "$line" ] || nohup code -g "$path$line" >/dev/null 2>&1 &
+      ;;
   esac
 }
 
