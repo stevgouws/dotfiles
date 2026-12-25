@@ -2,7 +2,7 @@ local TERMINAL = "com.superlogical.terminal"
 
 -- cmd+k clears the terminal, so the session picker moves to another key.
 rex.bind("cmd+k", "com.superlogical.terminal.clear")
-rex.bind("alt+shift+enter", "session.switch")
+rex.bind("alt+shift+enter", "leave_session", { action = "session.switch" })
 
 -- tmux
 rex.bind("ctrl+s>ctrl+s", "pane.send_key", { key = "ctrl+s" })
@@ -46,10 +46,10 @@ rex.bind("ctrl+s>9", "client.tab.goto", { index = -1 })
 rex.bind("cmd+9", "client.tab.goto", { index = -1 })
 
 -- tmux sessions
-rex.bind("ctrl+s>s", "session.switch")
+rex.bind("ctrl+s>s", "leave_session", { action = "session.switch" })
 rex.bind("ctrl+s>shift+4", "session.rename")
-rex.bind("ctrl+s>shift+9", "session.previous")
-rex.bind("ctrl+s>shift+0", "session.next")
+rex.bind("ctrl+s>shift+9", "leave_session", { action = "session.previous" })
+rex.bind("ctrl+s>shift+0", "leave_session", { action = "session.next" })
 
 -- When you were last in each session, so the session picker can mark the ones where Claude has finished since.
 -- Each file is named after a session and holds the time in UTC, or "unread".
@@ -63,13 +63,58 @@ local function remember_seen(session_id, value)
   file:close()
 end
 
-local function go_to_last_session(session_id)
-  local last, err = rex.call("focus_history.reverse", { not_session_id = session_id })
-  if err then error(err, 0) end
-  if not last.reversed then return end
-  remember_seen(last.session_id)
-  rex.client.queue("session.select", { session_id = last.session_id, window_id = last.window_id })
+-- The sessions you used last, newest first. The session picker reads and updates it too.
+local RECENT_FOLDER = (os.getenv("XDG_CACHE_HOME") or os.getenv("HOME") .. "/.cache") .. "/rex-session-picker"
+local RECENT = RECENT_FOLDER .. "/recent"
+
+local function recent_sessions()
+  local ids = {}
+  local file = io.open(RECENT)
+  if not file then return ids end
+  for id in file:lines() do table.insert(ids, id) end
+  file:close()
+  return ids
 end
+
+local function remember_session(session_id)
+  local lines = { session_id }
+  for _, id in ipairs(recent_sessions()) do
+    if id ~= session_id and #lines < 100 then table.insert(lines, id) end
+  end
+  local file = io.open(RECENT, "w")
+  if not file then
+    rex.exec{ "/bin/mkdir", "-p", RECENT_FOLDER }
+    file = assert(io.open(RECENT, "w"))
+  end
+  file:write(table.concat(lines, "\n"), "\n")
+  file:close()
+end
+
+--- Rex's own focus history only steps further back each time, so it can't switch back and forth between two sessions.
+local function go_to_last_session(session_id)
+  local open = {}
+  for _, session in ipairs(assert(rex.call("session.list", {})).sessions) do open[session.session_id] = true end
+
+  remember_session(session_id)
+  for _, id in ipairs(recent_sessions()) do
+    if id ~= session_id and open[id] then
+      remember_session(id)
+      remember_seen(id)
+      return rex.client.queue("session.select", { session_id = id })
+    end
+  end
+end
+
+-- Rex's own ways to switch, after noting which session you were in.
+rex.action{
+  name = "leave_session",
+  title = "Switch Session and Remember This One",
+  args = { action = "string" },
+  run = function(ctx, args)
+    remember_session(ctx.session_id)
+    rex.client.queue(args.action)
+  end,
+}
 
 rex.action{
   name = "last_session",
