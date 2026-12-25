@@ -8,9 +8,8 @@
 # When SESSION_ORDER holds session names, one per line, the sessions are listed in that order.
 current=$1
 frame=${3:-0}
-# fzf keeps 1 column on the left for its pointer and 1 on the right. 2 more stay empty on the right, to
-# balance the space for the spinner on the left.
-width=$(($2 - 4))
+# fzf keeps 1 column on the left for its pointer and 1 on the right.
+width=$(($2 - 2))
 
 # Each line is "<session name><tab><what fzf shows><tab><notes><tab><spinner frame>". fzf lists only
 # the second part, shows the highlighted session's full notes at the bottom, and

@@ -35,8 +35,8 @@ for file in "$PICKER_STATE"/opening.*; do
 done
 export opening
 
-# fzf keeps 1 column on the left for its pointer and 1 on the right. 2 more stay empty on the right.
-LC_ALL=C awk -F '\t' -v current="$1" -v frame="${2:-0}" -v width="$((${columns:-40} - 4))" \
+# fzf keeps 1 column on the left for its pointer and 1 on the right.
+LC_ALL=C awk -F '\t' -v current="$1" -v frame="${2:-0}" -v width="$((${columns:-40} - 2))" \
   -v order_file="$order" -v recent_file="$recent" '
   # awk counts bytes, but a character like "é" is several bytes and one column wide. Every byte after the
   # first in such a character is between \200 and \277, so skipping those counts characters.
