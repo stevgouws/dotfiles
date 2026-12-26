@@ -6,6 +6,7 @@ local -a commands=(
   'toggle:switch between on and off (default)'
   'status:show whether the sound is on'
   'play:play the sound now, if it is on'
+  'alert:ring the tmux bell, and play the sound if it is on'
 )
 
 _arguments '1:command:{_describe command commands}'

@@ -31,11 +31,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -n \"$TMUX_PANE\" ] && printf '\\a' > \"$(tmux display -p -t \"$TMUX_PANE\" '#{pane_tty}')\" || true"
-          },
-          {
-            "type": "command",
-            "command": "\"$HOME/.config/scripts/ding\" play"
+            "command": "check=$(python3 -I \"$HOME/.claude/skills/word-salad/hook.py\"); if [ -n \"$check\" ]; then printf '%s' \"$check\"; else \"$HOME/.config/scripts/ding\" alert; fi"
           },
           {
             "type": "command",
@@ -50,11 +46,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -n \"$TMUX_PANE\" ] && printf '\\a' > \"$(tmux display -p -t \"$TMUX_PANE\" '#{pane_tty}')\" || true"
-          },
-          {
-            "type": "command",
-            "command": "\"$HOME/.config/scripts/ding\" play"
+            "command": "\"$HOME/.config/scripts/ding\" alert"
           }
         ]
       }
