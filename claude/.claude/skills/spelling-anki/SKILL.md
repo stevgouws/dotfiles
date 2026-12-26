@@ -10,7 +10,8 @@ The user gives a sheet of spelling words laid out in week columns (e.g. "Year 4 
 ## Card format
 
 - **Note type:** `Retina Images + large text` (fields: `Front`, `Large_text_question`, `Back`).
-- **Field:** the word goes in `Front` only, exactly as printed (keep the sheet's spelling and capitalisation, e.g. British `centre`, `favourite`, and `Olympic`).
+- **Field:** the word goes in `Front` only, with the sheet's spelling, e.g. British `centre` and `favourite`. Drop stray punctuation like a trailing dot or comma.
+- **Capitals:** keep them on proper nouns, i.e. names of people, places, months, festivals and so on (`Olympic`, `Europe`, `February`, `Vaisakhi`). Sheets sometimes capitalise ordinary nouns by mistake, e.g. `Ecosystem`, `Consul`: lowercase those and mention it in the reply.
 - **Deck:** each week column maps to `Zoe::Spelling::Week N`, using the column heading's number.
 - **Tag:** `added-by-claude::desktop` on every card.
 - One card per word, including the coloured topic words at the bottom of each column. Skip headings, instructions and anything that isn't a spelling word.
