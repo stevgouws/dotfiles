@@ -184,6 +184,12 @@ if ! "$DOTFILES_DIR/rex/.config/rex/apply-settings.sh"; then
   FAILED_STEPS+=("Rex settings")
 fi
 
+echo "Installing Rex's terminal type..."
+if ! rex terminfo setup; then
+  echo "WARNING: Rex's terminal type failed to install; continuing bootstrap."
+  FAILED_STEPS+=("Rex terminal type")
+fi
+
 echo "Disabling Chrome password manager in favour of Bitwarden..."
 sudo mkdir -p /Library/Managed\ Preferences
 sudo tee /Library/Managed\ Preferences/com.google.Chrome.plist >/dev/null <<'EOF'

@@ -8,3 +8,6 @@ hammerspoon/.config/hammerspoon/twilio_sids.lua
 # Synced and managed by Claude Code from the claude.ai account
 claude/.claude/skills/synced/
 claude/.claude/skills/.trash/
+# Written by "rex terminfo setup" for this Mac, with its home folder path
+rex/.config/rex/ssh_config
+rex/.config/rex/terminfo-hosts
