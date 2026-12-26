@@ -13,9 +13,11 @@ local KEY_HOLD_MICROSECONDS = 20000
 
 --- A pinned tab, by position (1 = leftmost), in the VS Code window for the "practice" project. The
 --- window is found by its title, which starts with the project folder's name (VS Code's
---- window.title setting puts ${rootName} first).
+--- window.title setting puts ${rootName} first). The title can be just "practice" or have more
+--- after it, e.g. "practice index.ts". "%f[^%w_-]" means the name ends there, so a folder like
+--- "practice-old" doesn't match.
 local function practiceTab(position)
-  return { app = VSCODE_BUNDLE_ID, windowTitle = "^practice ", tab = position }
+  return { app = VSCODE_BUNDLE_ID, windowTitle = "^practice%f[^%w_-]", tab = position }
 end
 
 -- Where Meh+P pastes: an app, and a Lua pattern its window's title must match. A note tagged
