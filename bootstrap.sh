@@ -178,6 +178,12 @@ if ! "$DOTFILES_DIR/vscode/.config/vscode/review-order/install.sh"; then
   FAILED_STEPS+=("Review Order extension")
 fi
 
+echo "Applying Rex settings and themes..."
+if ! "$DOTFILES_DIR/rex/.config/rex/apply-settings.sh"; then
+  echo "WARNING: Some Rex settings failed to apply; continuing bootstrap."
+  FAILED_STEPS+=("Rex settings")
+fi
+
 echo "Disabling Chrome password manager in favour of Bitwarden..."
 sudo mkdir -p /Library/Managed\ Preferences
 sudo tee /Library/Managed\ Preferences/com.google.Chrome.plist >/dev/null <<'EOF'
