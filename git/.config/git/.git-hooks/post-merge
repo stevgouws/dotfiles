@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Runs after every `git pull` or merge, in every repo, since core.hooksPath is global.
+set -euo pipefail
+
+repo_root="$(git rev-parse --show-toplevel)"
+[[ "$repo_root" == "$HOME/dotfiles" ]] || exit 0
+
+# Offers to reinstall my VS Code extension when a pull changes it, e.g. after changing it on my other Mac.
+review_order=vscode/.config/vscode/review-order
+[[ -n "$(git diff --name-only ORIG_HEAD HEAD -- "$review_order")" ]] || exit 0
+
+install_command="$repo_root/$review_order/install.sh"
+echo "The Review Order extension changed."
+
+# Git gives hooks no keyboard input, so the answer is read from the terminal. A pull from an app,
+# e.g. VS Code's Sync button, has no terminal, so it only gets the reminder.
+if ! { exec 3</dev/tty; } 2>/dev/null; then
+  echo "To reinstall it, run $install_command and reload VS Code's windows."
+  exit 0
+fi
+
+read -r -u 3 -p "Reinstall it in VS Code now? [y/N] " answer
+if [[ "$answer" != [yY]* ]]; then
+  echo "Skipped. To reinstall it later, run $install_command"
+  exit 0
+fi
+
+if "$install_command" 2>/dev/null; then
+  echo "Reinstalled. Reload VS Code's windows to load it."
+else
+  echo "WARNING: Reinstalling the Review Order extension failed." >&2
+fi
