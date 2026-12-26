@@ -1,16 +1,16 @@
 ---
 name: handover
-description: Hand a task off to a separate Claude session in its own git worktree and tmux session, created with the user's `gwa` script, instead of doing it here. Use when the user runs /handover, or asks to delegate, hand off or farm out work, to "spin up a worktree" or "a new session" for something, or to have "Claude in window 3" or "another Claude" do it.
+description: Hand a task off to a separate Claude session in its own git worktree and Rex or tmux session, created with the user's `gwa` script, instead of doing it here. Use when the user runs /handover, or asks to delegate, hand off or farm out work, to "spin up a worktree" or "a new session" for something, or to have "Claude in window 3" or "another Claude" do it.
 ---
 
 # Handover
 
-The user dispatches work from this session. Another Claude, started in window 3 of a new worktree's tmux session, does the work. Your job is to write the brief and start that session, not to do the task.
+The user dispatches work from this session. Another Claude, started in window 3 (tab 3 in Rex) of a new worktree's session, does the work. Your job is to write the brief and start that session, not to do the task.
 
 ## 1. Work out the repo, name and branch
 
 - **Repo:** the main checkout under `~/projects/<repo>` (e.g. `~/projects/fe-ui`). Ask if it isn't clear from the request or the current directory.
-- **Name:** the worktree and tmux session name. Make it a short, friendly name of one or two words that says what the work is, in kebab-case (`ui-shell`, `retention-csv`), not the ticket number, so it's easy to spot and type in the session picker. It must not clash with an existing worktree in `~/projects/worktrees/<repo>/` or a tmux session (`tmux ls`).
+- **Name:** the worktree and session name. Make it a short, friendly name of one or two words that says what the work is, in kebab-case (`ui-shell`, `retention-csv`), not the ticket number, so it's easy to spot and type in the session picker. It must not clash with an existing worktree in `~/projects/worktrees/<repo>/` or a session (`rex ls` in Rex, `tmux ls` in tmux).
 - **Branch:** by default `gwa` uses the name as the branch too. When there's a Jira key, pass `--branch-name` so the branch still has the key, following the repo's branch naming (e.g. `feature/UUI-2587-new-ui-shell` in `fe-ui`, see its AGENTS.md). Pass `--base-branch` only if the user names a base other than `origin/main`.
 - **Ask first:** suggest the name and branch (and the repo, if you had to pick one) and wait for the user to approve or change them before writing the brief or running `gwa`. Keep it terse: one line saying what you're handing over, then a bullet per thing to confirm with the value in backticks, then a short question. No prose around it:
 
@@ -44,12 +44,19 @@ Don't restate the user's global rules (no staging, no commits, no GitHub posts w
 
 ## 3. Start the session
 
+`gwa` opens a Rex session when run from a Rex pane (`$REX_BLOCK` is set and `$TMUX` isn't), and a tmux session otherwise. Only the command that selects Claude's window differs:
+
 ```sh
-cd ~/projects/<repo> && gwa <name> --detach --task-file <brief path> && tmux select-window -t "=<name>:3"
+cd ~/projects/<repo> && gwa <name> --detach --task-file <brief path> || exit 1
+if [[ -n "${REX_BLOCK:-}" && -z "${TMUX:-}" ]]; then
+  rex focus -s <name> 3
+else
+  tmux select-window -t "=<name>:3"
+fi
 ```
 
-- `--detach` matters. Without it `tx` switches the user's tmux client to the new session and opens VS Code.
-- `select-window` makes Claude's window the session's current window, so the user lands on it when they switch over. The session setup leaves window 1 selected otherwise. It doesn't move the user's own client.
+- `--detach` matters. Without it `tx` switches the user to the new session and opens VS Code.
+- `rex focus` and `select-window` make Claude's window the new session's current window, so the user lands on it when they switch over. They don't move the user out of the session they're in.
 - `gwa` moves the brief into the worktree's git folder as `handover.md`. `start-claude-with-handover-support` in window 3 sends it as the first prompt and deletes it, so Claude doesn't get it again on a restart.
 - If `gwa` fails before the worktree is created, the brief is still in the scratchpad, so fix the problem and rerun.
 
