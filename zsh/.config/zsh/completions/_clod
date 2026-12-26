@@ -3,5 +3,5 @@
 _arguments \
   '(- *)'{-h,--help}'[show help]' \
   '(- *)--restart[restart each session and resume its conversation]' \
-  '(- *)--resume[resume sessions macOS killed or a reboot closed]' \
+  '(- *)--resume[resume sessions macOS killed, or a reboot closed in tmux]' \
   '(- *)--tui[switch every session to another renderer]:renderer:(classic fullscreen)'

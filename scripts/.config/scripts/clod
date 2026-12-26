@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
-# Act on every Claude Code session running in tmux at once. See `clod --help`.
+# Act on every Claude Code session running in tmux and Rex at once. See `clod --help`.
+#
+# A pane is a tmux pane ID, e.g. "%12", or a Rex block ID, e.g. "block:01a2...". Only the functions under
+# "tmux and Rex" at the bottom need to know which.
 set -euo pipefail
+
+# Rex passes REX_BLOCK on to a tmux started inside it, so the tmux pane comes first.
+own_pane=${TMUX_PANE:-${REX_BLOCK:-}}
 
 usage="Usage: clod --restart | --resume | --tui classic|fullscreen | --help"
 
@@ -23,7 +29,7 @@ main() {
       check_claude_opens
       save_tui_setting "$mode"
       for_each_other_claude_pane restart_pane
-      if [[ -n "${TMUX_PANE:-}" ]] && is_claude_pane "$TMUX_PANE"; then
+      if [[ -n "$own_pane" ]] && is_claude_pane "$own_pane"; then
         echo "Restart this session too to switch it to $mode."
       fi
       ;;
@@ -37,9 +43,9 @@ print_help() {
   cat <<EOF
 $usage
 
-Act on every Claude Code session running in tmux at once. --restart and --tui
-skip the pane they're run from, so they're safe to run from inside a Claude
-session.
+Act on every Claude Code session running in tmux and Rex at once. --restart and
+--tui skip the pane they're run from, so they're safe to run from inside a
+Claude session.
 
 Options:
   --restart          Restart each session and resume the same conversation,
@@ -48,6 +54,7 @@ Options:
                      macOS killed Claude as it opened ("zsh: killed claude
                      --resume ...") or because tmux was restored after a
                      reboot (prefix + Ctrl-r). Leaves sessions you closed alone.
+                     After a reboot, Rex reopens its own Claude sessions.
   --tui <mode>       Switch every session to the classic or fullscreen renderer,
                      as /tui <mode> would: saves the tui setting in
                      ~/.claude/settings.json, then restarts each session as
@@ -56,7 +63,9 @@ Options:
 
 A session that's busy is restarted once it finishes, waiting up to an hour.
 Restarting types /exit into each session's prompt, so a session with a
-half-typed prompt doesn't exit and is reported as skipped.
+half-typed prompt doesn't exit and is reported as skipped. In Rex, a session
+that's asking you something also counts as busy, and one with a background
+command running is skipped, because restarting it would stop the command.
 
 After an update, macOS asks whether to open the new version of Claude. Each
 option triggers that question first, and stops without touching any session if
@@ -75,24 +84,25 @@ resume_closed_panes() {
   local pane command found=false
   # The pane this is run from can be one of the killed ones. The shell there picks up the typed
   # command once this script ends.
-  for pane in $(tmux list-panes -a -F '#{pane_id} #{pane_current_command}' |
-    awk -v me="${TMUX_PANE:-}" '$2 == "zsh" || $1 == me { print $1 }'); do
+  for pane in $(list_panes | awk -v me="$own_pane" '$2 == "zsh" || $1 == me { print $1 }'); do
     command=$(restored_claude_command "$pane")
     [[ -n "$command" ]] || command=$(killed_claude_command "$pane")
     [[ -n "$command" ]] || continue
     found=true
     # Ctrl-U clears anything half-typed at the prompt.
-    tmux send-keys -t "$pane" C-u
-    tmux send-keys -t "$pane" "$command" Enter
-    tmux set-option -p -t "$pane" -u @claude_conversation
+    press_key "$pane" ctrl+u
+    type_text "$pane" "$command"
+    press_key "$pane" enter
+    is_rex_pane "$pane" || tmux set-option -p -t "$pane" -u @claude_conversation
     echo "resumed $(pane_label "$pane")"
   done
-  [[ "$found" == true ]] || echo "No Claude sessions to resume in tmux."
+  [[ "$found" == true ]] || echo "No Claude sessions to resume."
 }
 
 # Prints the command that reopens the conversation this pane had before tmux was restored, if any.
-# ~/.config/tmux/scripts/claude-panes sets the option.
+# ~/.config/tmux/scripts/claude-panes sets the option. Rex restores Claude by itself.
 restored_claude_command() {
+  is_rex_pane "$1" && return
   local id
   id=$(tmux show-options -pqv -t "$1" @claude_conversation)
   [[ -z "$id" ]] || echo "claude --resume $id"
@@ -101,10 +111,10 @@ restored_claude_command() {
 # Prints the command from the last "zsh: killed  claude --resume <id>" line in the pane, or nothing
 # if Claude has opened and been closed normally since then.
 killed_claude_command() {
-  tmux capture-pane -p -J -t "$1" -S -50 |
+  recent_output "$1" |
     awk '
       /^Resume this session with:/ { command = "" }
-      /^zsh: killed +claude (--resume [0-9a-f-]+|-c) *$/ {
+      /^zsh: killed +claude( .*)? (--resume [0-9a-f-]+|-c) *$/ {
         command = $0
         sub(/^zsh: killed +/, "", command)
         sub(/ +$/, "", command)
@@ -118,21 +128,23 @@ restart_pane() {
   wait_until_idle "$pane" || return 0
   # In the fullscreen renderer, Enter sent straight after the text doesn't submit it, so give
   # Claude a moment to take in the text first.
-  tmux send-keys -t "$pane" /exit
+  type_text "$pane" /exit
   sleep 0.5
-  tmux send-keys -t "$pane" Enter
+  press_key "$pane" enter
 
   # Typing `claude -c` before Claude has fully exited gets it swallowed, so
   # wait for the shell to be back in charge of the pane (up to 10s).
   for _ in {1..20}; do
     if ! is_claude_pane "$pane"; then
-      local session_id
-      session_id=$(exited_session_id "$pane" || true)
-      if [[ -n "$session_id" ]]; then
-        tmux send-keys -t "$pane" "claude --resume $session_id" Enter
+      local command
+      command=$(exited_claude_command "$pane" || true)
+      if [[ -n "$command" ]]; then
+        type_text "$pane" "$command"
+        press_key "$pane" enter
         echo "restarted $(pane_label "$pane")"
       else
-        tmux send-keys -t "$pane" 'claude -c' Enter
+        type_text "$pane" 'claude -c'
+        press_key "$pane" enter
         echo "restarted $(pane_label "$pane") with claude -c: no session ID found, check it's the right conversation" >&2
       fi
       return
@@ -159,23 +171,32 @@ wait_until_idle() {
       return 1
     fi
   done
+
+  # Exiting would stop the command, so Claude asks first, and the question would be left open.
+  if is_rex_pane "$pane" && [[ "$(rex_claude_status "$pane")" == shell ]]; then
+    echo "skipped $(pane_label "$pane"): a background command is running" >&2
+    return 1
+  fi
 }
 
 # While Claude works, its footer at the bottom of the pane ends in "esc to interrupt". Only the
 # last few lines are checked, since the same words can be anywhere in the conversation above.
 is_busy() {
+  if is_rex_pane "$1"; then
+    [[ "$(rex_claude_status "$1")" =~ ^(busy|waiting)$ ]]
+    return
+  fi
   tmux capture-pane -p -t "$1" |
     awk 'NF { last[++n] = $0 } END { for (i = n - 2; i <= n; i++) if (i > 0) print last[i] }' |
     grep -q 'esc to interrupt'
 }
 
-# Claude prints `claude --resume <id>` as it exits. -J joins lines the
-# terminal wrapped, so the ID is found even in a narrow pane.
-exited_session_id() {
-  tmux capture-pane -p -J -t "$1" -S -50 |
-    grep -oE 'claude --resume [0-9a-f-]{36}' |
-    tail -n 1 |
-    awk '{ print $3 }'
+# As it exits, Claude prints the command that resumes the conversation, with the options it was started with,
+# e.g. "claude --model opus --resume <id>".
+exited_claude_command() {
+  recent_output "$1" |
+    grep -oE '^claude( .*)? --resume [0-9a-f-]{36}' |
+    tail -n 1
 }
 
 # Claude's /tui command calls the classic renderer "default" when it saves it.
@@ -191,17 +212,16 @@ save_tui_setting() {
   echo "saved \"tui\": \"$value\" in $settings"
 }
 
-# Runs `$1 <pane> <the rest of the arguments>` for every other tmux pane running Claude, all at
-# once, and waits for them all to finish.
+# Runs `$1 <pane> <the rest of the arguments>` for every other pane running Claude, all at once,
+# and waits for them all to finish.
 for_each_other_claude_pane() {
   local action="$1"
   shift
 
   local panes
-  panes=$(tmux list-panes -a -F '#{pane_id} #{pane_current_command}' |
-    awk -v me="${TMUX_PANE:-}" '$2 == "claude" && $1 != me { print $1 }')
+  panes=$(list_panes | awk -v me="$own_pane" '$2 == "claude" && $1 != me { print $1 }')
   if [[ -z "$panes" ]]; then
-    echo "No other Claude sessions running in tmux."
+    echo "No other Claude sessions running."
     return
   fi
 
@@ -213,11 +233,95 @@ for_each_other_claude_pane() {
 }
 
 is_claude_pane() {
-  [[ "$(tmux display-message -p -t "$1" '#{pane_current_command}')" == claude ]]
+  [[ "$(pane_command "$1")" == claude ]]
+}
+
+# --- tmux and Rex ---
+
+is_rex_pane() {
+  [[ "$1" == block:* ]]
+}
+
+# Runs a rex command on a pane. Rex only looks in the current session unless it's told which one, and takes
+# a block ID for that too.
+in_rex_pane() {
+  local pane="$1"
+  shift
+  rex "$@" -s "$pane" -b "$pane"
+}
+
+# Prints each pane's ID and the command running in it. Either program can be closed or not installed.
+list_panes() {
+  tmux list-panes -a -F '#{pane_id} #{pane_current_command}' 2>/dev/null || true
+
+  local pane
+  for pane in $(rex --autostart=false block ls --all --quiet --short=false 2>/dev/null || true); do
+    echo "$pane $(pane_command "$pane")"
+  done
+}
+
+pane_command() {
+  if is_rex_pane "$1"; then
+    rex_process "$1" name
+  else
+    tmux display-message -p -t "$1" '#{pane_current_command}'
+  fi
+}
+
+# Prints the name or pid of the program running in a Rex pane, or nothing for a pane that isn't a terminal.
+rex_process() {
+  in_rex_pane "$1" block call process 2>/dev/null | jq -r ".foreground.$2 // empty" || true
+}
+
+# Prints what Claude Code last saved about itself: "idle", "busy", "waiting" when it's asking you something, or
+# "shell" when only a background command is running.
+rex_claude_status() {
+  jq -r '.status // empty' "$HOME/.claude/sessions/$(rex_process "$1" pid).json" 2>/dev/null || true
+}
+
+type_text() {
+  if is_rex_pane "$1"; then
+    in_rex_pane "$1" send "$2"
+  else
+    tmux send-keys -t "$1" -l "$2"
+  fi
+}
+
+# Presses "enter" or "ctrl+u".
+press_key() {
+  if is_rex_pane "$1"; then
+    in_rex_pane "$1" send-key "$2"
+    return
+  fi
+  case "$2" in
+    enter) tmux send-keys -t "$1" Enter ;;
+    ctrl+u) tmux send-keys -t "$1" C-u ;;
+  esac
+}
+
+# Prints the end of what the pane shows. Lines that the terminal wrapped are joined, so that a session ID is
+# found even in a narrow pane.
+recent_output() {
+  if is_rex_pane "$1"; then
+    in_rex_pane "$1" capture --unwrap --trim | tail -n 100
+  else
+    tmux capture-pane -p -J -t "$1" -S -50
+  fi
 }
 
 pane_label() {
-  tmux display-message -p -t "$1" '#{session_name}:#{window_index}.#{pane_index}'
+  if ! is_rex_pane "$1"; then
+    tmux display-message -p -t "$1" '#{session_name}:#{window_index}.#{pane_index}'
+    return
+  fi
+
+  local ids session window tab
+  ids=$(rex block inspect "$1" -s "$1" --json | jq -r '"\(.session_id) \(.block.window_id)"')
+  read -r session window <<<"$ids"
+  tab=$(rex window ls -s "$session" --json |
+    jq -r --arg id "$window" '(.windows // .) | map(.window_id) | index($id) + 1')
+  rex ls --json | jq -r --arg id "$session" --arg tab "$tab" \
+    '(.sessions // .)[] | select(.session_id == $id) | "\(.label) tab \($tab) in Rex"'
 }
 
 fail() {
